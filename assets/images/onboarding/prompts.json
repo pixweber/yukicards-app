@@ -1,0 +1,11 @@
+{
+    "style": "Cute 3D clay render of {subject}, soft studio lighting, plain solid {background} background filling the whole image, no text, no letters, no numbers, no logos, no watermark.",
+    "subjects": {
+        "1-welcome": "a fanned stack of three rounded flashcards next to a small friendly globe, in a palette of bright royal blue (#0071eb), white and soft pale blue, with small touches of fresh green",
+        "2-type": "a rounded smartphone with a chunky toy keyboard and a blank flashcard floating above it, in a palette of bright royal blue (#0071eb), white and soft pale blue, with small touches of fresh green",
+        "3-say": "a friendly retro microphone and a pair of headphones with soft curved sound waves between them, in a palette of bright royal blue (#0071eb), white and soft pale blue, with small touches of fresh green",
+        "4-create": "a small stack of blank flashcards with a cute camera and a paintbrush beside them, in a palette of bright royal blue (#0071eb), white and soft pale blue, with small touches of fresh green",
+        "5-points": "a shiny golden trophy on a small three-step podium with little sparkles and stars around it, in a palette of bright royal blue (#0071eb), white and soft pale blue, with small touches of fresh green",
+        "6-ready": "a joyful stack of rounded flashcards jumping up with colourful confetti and streamers around it, in a palette of bright royal blue (#0071eb), white and soft pale blue, with small touches of fresh green"
+    }
+}

@@ -1,0 +1,8 @@
+{
+    "ios": {
+        "NSMicrophoneUsageDescription": "Yuki Cards utilise le micro pour écouter et enregistrer votre réponse lorsque vous prononcez un mot à voix haute.",
+        "NSSpeechRecognitionUsageDescription": "Yuki Cards utilise la reconnaissance vocale pour vérifier le mot que vous prononcez dans la langue étudiée.",
+        "NSPhotoLibraryUsageDescription": "Yuki Cards utilise vos photos pour ajouter des images à vos cartes et à la couverture de vos decks.",
+        "NSCameraUsageDescription": "Yuki Cards utilise l’appareil photo pour prendre une image pour une carte ou la couverture d’un deck."
+    }
+}

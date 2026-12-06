@@ -1,0 +1,12 @@
+node_modules/
+android/
+ios/
+dist/
+.expo/
+package-lock.json
+# Generated from the web app by scripts/sync-i18n.mjs; keep byte-identical to the source.
+src/i18n/messages/web/
+.idea/
+.vscode/
+.claude/
+*.md
