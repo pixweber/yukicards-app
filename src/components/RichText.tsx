@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { type AccessibilityRole, StyleSheet, type StyleProp, Text, type TextStyle } from 'react-native';
 
-import { colors, fonts } from '@/theme/tokens';
+import { colors, fonts, maxFontScale } from '@/theme/tokens';
 
 // Some shared web strings carry inline markup that the web renders with v-html, e.g.
 // landingTitle: 'Learn it.<br><span><em>Say it.</em> Own it.</span>'.
@@ -39,16 +39,36 @@ type Props = {
     strongStyle?: StyleProp<TextStyle>;
     /** Titles are headers for screen readers; pass undefined for running text. */
     accessibilityRole?: AccessibilityRole;
+    numberOfLines?: number;
+    /** With numberOfLines: shrink the text to fit instead of truncating it. */
+    adjustsFontSizeToFit?: boolean;
+    minimumFontScale?: number;
 };
 
-export function RichText({ source, style, emphasisStyle, strongStyle, accessibilityRole = 'header' }: Props) {
+export function RichText({
+    source,
+    style,
+    emphasisStyle,
+    strongStyle,
+    accessibilityRole = 'header',
+    numberOfLines,
+    adjustsFontSizeToFit,
+    minimumFontScale,
+}: Props) {
     return (
-        <Text style={style} accessibilityRole={accessibilityRole}>
+        <Text
+            maxFontSizeMultiplier={maxFontScale}
+            style={style}
+            accessibilityRole={accessibilityRole}
+            numberOfLines={numberOfLines}
+            adjustsFontSizeToFit={adjustsFontSizeToFit}
+            minimumFontScale={minimumFontScale}>
             {parseRichText(source).map((segment, index) => {
                 if ('lineBreak' in segment) return <Fragment key={index}>{'\n'}</Fragment>;
                 if (!segment.emphasis && !segment.strong) return <Fragment key={index}>{segment.text}</Fragment>;
                 return (
                     <Text
+                        maxFontSizeMultiplier={maxFontScale}
                         key={index}
                         style={[
                             segment.strong && styles.strong,
@@ -67,5 +87,5 @@ export function RichText({ source, style, emphasisStyle, strongStyle, accessibil
 // base.css: em { color: primary-dark; font-weight: 400 } (italic by default); strong is bold.
 const styles = StyleSheet.create({
     emphasis: { fontFamily: fonts.italic, color: colors.primaryDark },
-    strong: { fontFamily: fonts.bold },
+    strong: { fontFamily: fonts.medium },
 });

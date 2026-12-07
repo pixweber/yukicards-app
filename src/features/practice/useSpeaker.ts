@@ -32,14 +32,21 @@ const ttsCache = new TtsCache({
  * Starting a new sound stops the previous one; audio stops when the screen unmounts or the app leaves
  * the foreground. `loadingKey` drives the speaker button's spinner, `playingKey` its stop icon.
  */
+/** Follow one sound: `onPlaying` gets the seconds left once playback starts, `onEnd` fires however it ends. */
+export type SpeakHooks = { onPlaying?: (secondsLeft: number) => void; onEnd?: () => void };
+
 export function useSpeaker() {
     const player = useRef<AudioPlayer | null>(null);
     const request = useRef(0);
+    const hooks = useRef<SpeakHooks | null>(null);
     const [loadingKey, setLoadingKey] = useState<string | null>(null);
     const [playingKey, setPlayingKey] = useState<string | null>(null);
 
     const stop = useCallback(() => {
         request.current++;
+        const ended = hooks.current;
+        hooks.current = null;
+        ended?.onEnd?.();
         player.current?.remove();
         player.current = null;
         setLoadingKey(null);
@@ -53,8 +60,14 @@ export function useSpeaker() {
             player.current = sound;
             setLoadingKey(null);
             setPlayingKey(key);
+            let started = false;
             sound.addListener('playbackStatusUpdate', (status) => {
-                if (status.didJustFinish && player.current === sound) stop();
+                if (player.current !== sound) return;
+                if (!started && status.playing && status.duration > 0) {
+                    started = true;
+                    hooks.current?.onPlaying?.(status.duration - status.currentTime);
+                }
+                if (status.didJustFinish) stop();
             });
             sound.play();
         },
@@ -63,15 +76,17 @@ export function useSpeaker() {
 
     /** Speaks `text` in `language` through POST /api/tts (cached). Fails silently, like the web: the button stays available. */
     const speak = useCallback(
-        async (text: string, language: string, key = 'tts') => {
+        async (text: string, language: string, key = 'tts', follow?: SpeakHooks) => {
             if (!text) return;
             stop();
+            hooks.current = follow ?? null;
             const requestId = request.current;
             setLoadingKey(key);
             try {
                 playUri(await ttsCache.load(text, language), key, requestId);
             } catch {
-                if (requestId === request.current) setLoadingKey(null);
+                // Nothing was heard, so there is nothing to wait for.
+                if (requestId === request.current) stop();
             }
         },
         [playUri, stop],

@@ -7,11 +7,12 @@ import { CameraIcon, PhotoIcon, PlusIcon, XMarkIcon } from 'react-native-heroico
 import { apiImageSource } from '@/api/images';
 import type { CardForm, ManagedCard, ManagedDeck } from '@/api/types';
 import { AppText } from '@/components/AppText';
+import { BetaBadge } from '@/components/DeckBadges';
 import { Button } from '@/components/Button';
 import { FormAlert } from '@/components/FormAlert';
 import { TextField } from '@/components/TextField';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, fontSize, minTouchTarget } from '@/theme/tokens';
+import { colors, fonts, fontSize, minTouchTarget, radius } from '@/theme/tokens';
 import { languageLabel } from '@/utils/languages';
 
 import { Panel } from './ManageParts';
@@ -24,12 +25,15 @@ export function FlashcardList({
     onAdd,
     onEdit,
     onDelete,
+    onMarkReviewed,
 }: {
     deck: ManagedDeck;
     busy: boolean;
     onAdd: () => void;
     onEdit: (card: ManagedCard) => void;
     onDelete: (card: ManagedCard) => void;
+    /** AI-written cards were checked: the deck stops being "Beta". */
+    onMarkReviewed: () => void;
 }) {
     const { t } = useI18n();
     return (
@@ -46,13 +50,43 @@ export function FlashcardList({
                     testID="add-card"
                 />
             }>
+            {deck.reviewPendingCount ? (
+                // .cards-review-bar: the cards written by AI that wait for the author's review.
+                <View style={styles.reviewBar} testID="cards-review-bar">
+                    <View style={styles.reviewText}>
+                        <BetaBadge />
+                        <AppText variant="small" style={styles.reviewLead}>
+                            {t('reviewPendingLead', { count: deck.reviewPendingCount })}
+                        </AppText>
+                    </View>
+                    <Button
+                        title={t('markAllReviewed')}
+                        variant="ghost"
+                        size="small"
+                        disabled={busy}
+                        onPress={onMarkReviewed}
+                        testID="mark-reviewed"
+                    />
+                </View>
+            ) : null}
             {deck.cards.length ? (
                 deck.cards.map((card, index) => (
                     <View key={card.id} style={[styles.row, index > 0 && styles.rowNext]} testID={`card-row-${card.id}`}>
                         <AppText style={styles.number}>{String(index + 1).padStart(2, '0')}</AppText>
                         <View style={styles.rowText}>
                             <AppText style={styles.prompt}>{card.prompt}</AppText>
-                            <AppText>{card.answer}</AppText>
+                            <AppText>
+                                {card.answer}
+                                {card.machineTranslated ? (
+                                    <AppText
+                                        style={styles.aiBadge}
+                                        accessibilityLabel={t('machineTranslatedCard')}
+                                        testID={`card-ai-${card.id}`}>
+                                        {'  '}
+                                        {t('aiBadge')}
+                                    </AppText>
+                                ) : null}
+                            </AppText>
                             <AppText variant="small">{card.acceptedAnswers.join(' · ') || '—'}</AppText>
                         </View>
                         {card.imageUrl ? <Image source={apiImageSource(card.imageUrl)} style={styles.thumb} contentFit="cover" /> : null}
@@ -282,6 +316,18 @@ export function FlashcardEditor({ deck, draft, onChange, busy, error, onSave, on
 }
 
 const styles = StyleSheet.create({
+    reviewBar: {
+        gap: 10,
+        margin: 14,
+        padding: 12,
+        borderWidth: 1,
+        borderColor: colors.warningLine,
+        borderRadius: radius.md,
+        backgroundColor: colors.warningSoft,
+    },
+    reviewText: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+    reviewLead: { flex: 1, color: colors.warningDark },
+    aiBadge: { fontFamily: fonts.bold, fontSize: 11, color: colors.muted },
     row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 14, paddingLeft: 16, paddingRight: 8 },
     rowNext: { borderTopWidth: 1, borderTopColor: colors.line },
     number: { width: 24, color: colors.muted, fontVariant: ['tabular-nums'] },

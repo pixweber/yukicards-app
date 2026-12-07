@@ -2,7 +2,10 @@
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
-jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US', languageCode: 'en' }] }));
+jest.mock('expo-localization', () => ({
+    getLocales: () => [{ languageTag: 'en-US', languageCode: 'en' }],
+    getCalendars: () => [{ timeZone: 'Europe/Paris', calendar: 'gregorian', uses24hourClock: true, firstWeekday: 2 }],
+}));
 
 // The keychain: an in-memory store per test file.
 jest.mock('expo-secure-store', () => {
@@ -40,7 +43,19 @@ jest.mock('expo-speech-recognition', () => {
 });
 
 jest.mock('expo-audio', () => ({
-    createAudioPlayer: jest.fn(() => ({ play: jest.fn(), remove: jest.fn(), addListener: jest.fn() })),
+    // A short clip that plays to its end as soon as play() is called (tests swap in a longer one when they need to).
+    createAudioPlayer: jest.fn(() => {
+        const listeners: ((status: object) => void)[] = [];
+        const emit = (status: object) => listeners.forEach((listener) => listener(status));
+        return {
+            addListener: jest.fn((_event: string, listener: (status: object) => void) => listeners.push(listener)),
+            play: jest.fn(() => {
+                emit({ playing: true, duration: 0.4, currentTime: 0, didJustFinish: false });
+                emit({ playing: false, duration: 0.4, currentTime: 0.4, didJustFinish: true });
+            }),
+            remove: jest.fn(),
+        };
+    }),
     setAudioModeAsync: jest.fn(async () => {}),
 }));
 
@@ -147,6 +162,10 @@ jest.mock('expo-apple-authentication', () => ({
 
 jest.mock('expo-crypto', () => ({
     randomUUID: () => 'nonce-1',
+    getRandomValues: <T extends Uint32Array>(array: T) => {
+        for (let index = 0; index < array.length; index += 1) array[index] = Math.floor(Math.random() * 0xffffffff);
+        return array;
+    },
     digestStringAsync: jest.fn(async () => 'sha256-of-nonce-1'),
     CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
 }));
@@ -162,3 +181,17 @@ jest.mock('expo-haptics', () => ({
 const ReactNativeFormData = jest.requireActual('react-native/Libraries/Network/FormData').default;
 jest.requireActual('expo/build/winter/FormData').installFormDataPatch(ReactNativeFormData);
 globalThis.FormData = ReactNativeFormData;
+
+// Notifications: permission granted, a fixed Expo push token; tests flip Device.isDevice / the project id when needed.
+jest.mock('expo-notifications', () => ({
+    setNotificationHandler: jest.fn(),
+    setNotificationChannelAsync: jest.fn(async () => null),
+    getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true, status: 'undetermined' })),
+    requestPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
+    getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: 'ExponentPushToken[test-phone]' })),
+    getLastNotificationResponseAsync: jest.fn(async () => null),
+    addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+    AndroidImportance: { DEFAULT: 5, HIGH: 6 },
+}));
+
+jest.mock('expo-device', () => ({ isDevice: true, deviceName: 'Test phone', modelName: 'Pixel' }));

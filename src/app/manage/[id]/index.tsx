@@ -12,7 +12,7 @@ import {
     StyleSheet,
     View,
 } from 'react-native';
-import { Cog6ToothIcon, RectangleStackIcon } from 'react-native-heroicons/outline';
+import { Cog6ToothIcon, LanguageIcon, RectangleStackIcon } from 'react-native-heroicons/outline';
 
 import { ApiError } from '@/api/client';
 import { errorMessage } from '@/api/errors';
@@ -27,6 +27,7 @@ import {
     setCardCover,
     updateDeck,
     uploadCover,
+    markDeckReviewed,
 } from '@/api/manage';
 import { fetchCategories } from '@/api/public';
 import type { DeckSettings, ManagedDeck } from '@/api/types';
@@ -35,15 +36,16 @@ import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { FormAlert } from '@/components/FormAlert';
 import { CoverField } from '@/features/manage/CoverField';
+import { DeckFamily } from '@/features/manage/DeckFamily';
 import { DeckSettingsForm, settingsFor } from '@/features/manage/DeckSettingsForm';
-import { clearFlash, setFlash, useFlash } from '@/features/manage/flash';
+import { clearFlash, postFlash, useFlash } from '@/features/manage/flash';
 import { blankCard, type CardDraft, cardFormFor, FlashcardEditor, FlashcardList } from '@/features/manage/Flashcards';
 import { ManageIntro } from '@/features/manage/ManageParts';
 import { confirmDelete, invalidateDecks } from '@/features/manage/queries';
 import { useI18n } from '@/i18n/I18nProvider';
 import { colors, fonts, fontSize } from '@/theme/tokens';
 
-type Tab = 'settings' | 'flashcards';
+type Tab = 'settings' | 'flashcards' | 'languages';
 
 // DeckEditor.vue: the Settings and Flashcards tabs of one of the learner's decks. Settings edits are kept
 // while cards change; the feature image saves at once; cards are edited in a sheet over the list.
@@ -54,7 +56,7 @@ export default function DeckEditorScreen() {
     const deckId = Number(params.id);
     const flash = useFlash(deckId);
     const scroll = useRef<ScrollViewInstance>(null);
-    const [tab, setTab] = useState<Tab>(params.tab === 'flashcards' ? 'flashcards' : 'settings');
+    const [tab, setTab] = useState<Tab>(params.tab === 'flashcards' || params.tab === 'languages' ? params.tab : 'settings');
     const [form, setForm] = useState<DeckSettings | null>(null);
     const [cardDraft, setCardDraft] = useState<CardDraft | null>(null);
     const [cardError, setCardError] = useState('');
@@ -67,13 +69,13 @@ export default function DeckEditorScreen() {
     if (deck.data && form === null) setForm(settingsFor(deck.data));
 
     function notify(key: string, params?: Record<string, string | number>) {
-        setFlash({ target: deckId, tone: 'success', key, params });
+        postFlash({ target: deckId, tone: 'success', key, params }, t);
         scroll.current?.scrollTo({ y: 0, animated: true });
     }
     function fail(error: unknown, fallback?: string) {
         const message =
             fallback && !(error instanceof ApiError && error.code === 'deckArchiveTooLarge') ? t(fallback) : errorMessage(t, error);
-        setFlash({ target: deckId, tone: 'error', key: message });
+        postFlash({ target: deckId, tone: 'error', key: message }, t);
         scroll.current?.scrollTo({ y: 0, animated: true });
     }
 
@@ -124,7 +126,7 @@ export default function DeckEditorScreen() {
                     await deleteDeck(deckId);
                     invalidateDecks(queryClient, deckId);
                     queryClient.removeQueries({ queryKey: ['manageDeck', deckId] });
-                    setFlash({ target: 'list', tone: 'success', key: 'deckDeleted' });
+                    postFlash({ target: 'list', tone: 'success', key: 'deckDeleted' }, t);
                     if (router.canGoBack()) router.back();
                     else router.replace('/manage');
                 }),
@@ -193,6 +195,7 @@ export default function DeckEditorScreen() {
     const tabs: { key: Tab; label: string; Icon: typeof Cog6ToothIcon; count?: number }[] = [
         { key: 'settings', label: t('deckSettings'), Icon: Cog6ToothIcon },
         { key: 'flashcards', label: t('flashcards'), Icon: RectangleStackIcon, count: current.cardCount },
+        { key: 'languages', label: t('deckLanguages'), Icon: LanguageIcon },
     ];
 
     return (
@@ -213,13 +216,20 @@ export default function DeckEditorScreen() {
                                 accessibilityState={{ selected: active }}
                                 onPress={() => setTab(key)}
                                 testID={`deck-tab-${key}`}>
-                                <Icon color={active ? colors.primaryDark : colors.muted} size={17} />
-                                <AppText style={[styles.tabText, active && styles.tabTextActive]}>{label}</AppText>
-                                {count !== undefined ? (
-                                    <AppText style={[styles.count, active && styles.countActive]} maxFontSizeMultiplier={1.4}>
-                                        {count}
-                                    </AppText>
-                                ) : null}
+                                {/* Three tabs share a phone's width: the icon (and count) sit above the label. */}
+                                <View style={styles.tabTop}>
+                                    <Icon color={active ? colors.primaryDark : colors.muted} size={17} />
+                                    {count !== undefined ? (
+                                        <AppText style={[styles.count, active && styles.countActive]}>{count}</AppText>
+                                    ) : null}
+                                </View>
+                                <AppText
+                                    style={[styles.tabText, active && styles.tabTextActive]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.8}>
+                                    {label}
+                                </AppText>
                             </Pressable>
                         );
                     })}
@@ -260,8 +270,17 @@ export default function DeckEditorScreen() {
                             setCardDraft({ card, form: cardFormFor(card), image: null, removeImage: false });
                         }}
                         onDelete={(card) => askDeleteCard(card.id)}
+                        onMarkReviewed={() =>
+                            void run(async () => {
+                                await markDeckReviewed(deckId);
+                                await queryClient.invalidateQueries({ queryKey: ['manageDeck', deckId] });
+                                invalidateDecks(queryClient);
+                                notify('cardsMarkedReviewed');
+                            })
+                        }
                     />
                 ) : null}
+                {tab === 'languages' ? <DeckFamily deck={current} /> : null}
             </ScrollView>
             <FlashcardEditor
                 deck={current}
@@ -292,14 +311,15 @@ const styles = StyleSheet.create({
     },
     tab: {
         flex: 1,
-        minHeight: 44,
-        flexDirection: 'row',
+        minHeight: 52,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 8,
-        paddingHorizontal: 10,
+        gap: 2,
+        paddingHorizontal: 6,
+        paddingVertical: 6,
         borderRadius: 8,
     },
+    tabTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     tabActive: { backgroundColor: colors.primarySoft },
     tabText: { fontFamily: fonts.bold, fontSize: fontSize.sm, color: colors.muted },
     tabTextActive: { color: colors.primaryDark },

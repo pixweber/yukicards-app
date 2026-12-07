@@ -3,7 +3,10 @@ import * as Device from 'expo-device';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { deleteAccount as deleteAccountRequest, register } from '@/api/auth';
+import { fetchMe } from '@/api/learning';
 import type { User } from '@/api/types';
+import { importGuestLearning, setGuestLearning, setLearning } from '@/features/learning/learning';
+import { disablePush, forgetPushOnSignOut } from '@/features/notifications/push';
 
 import { requestSocialCredential, type SocialProvider } from './social';
 import { clearSession, currentSession, signIn as signInRequest, signInWithProvider, signOut as signOutRequest, subscribe } from './session';
@@ -29,6 +32,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // The session also ends on its own when a refresh token is rejected.
     useEffect(() => subscribe((session) => setUser(session?.user ?? null)), []);
+
+    // The learner's language pairs come with GET /api/me; guests keep theirs on the phone (learningLanguages.js).
+    const userId = user?.id ?? null;
+    useEffect(() => {
+        let cancelled = false;
+        if (userId === null) {
+            void setGuestLearning();
+            return;
+        }
+        fetchMe()
+            .then(async (me) => {
+                if (cancelled) return;
+                setLearning(me.learning);
+                await importGuestLearning();
+            })
+            .catch(() => {
+                // Offline or an older server: no pairs yet, the filters simply start on "All languages".
+                if (!cancelled) setLearning(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [userId]);
 
     // Personal data must not outlive the session that loaded it (my decks, reports…).
     const forgetUserData = useCallback(
@@ -56,12 +82,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 return true;
             },
             signOut: async () => {
+                // While the token still works: this phone must stop getting the learner's reminders.
+                await forgetPushOnSignOut();
                 await signOutRequest();
                 forgetUserData();
             },
             deleteAccount: async (confirmation) => {
                 await deleteAccountRequest(confirmation);
-                // The server already revoked every token with the account.
+                // The server already revoked every token with the account, and its push tokens.
+                await disablePush({ remote: false });
                 await clearSession();
                 forgetUserData();
             },

@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
     heading: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
     headingText: { flex: 1, gap: 4 },
     // .category-page-header h1: clamp(30px, …), letter-spacing -1.5px.
-    title: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 36, letterSpacing: -1.5, color: colors.ink },
+    title: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 29, letterSpacing: -1.5, color: colors.ink },
     error: { gap: 10 },
     loading: { marginVertical: 24 },
     separator: { height: 16 },

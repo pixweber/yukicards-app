@@ -12,6 +12,7 @@ import { Button } from '@/components/Button';
 import { FormAlert } from '@/components/FormAlert';
 import { RichText } from '@/components/RichText';
 import { SelectField } from '@/components/SelectField';
+import { toast, toastError } from '@/features/feedback/toast';
 import { BOARDS, boardNote, parseFilters, PERIODS, podiumOrder, standingHint } from '@/features/leaderboard/leaderboard';
 import {
     GOLD,
@@ -26,7 +27,7 @@ import {
 } from '@/features/leaderboard/LeaderboardParts';
 import { useI18n } from '@/i18n/I18nProvider';
 import { colors, fonts, fontSize, radius } from '@/theme/tokens';
-import { languageLabel } from '@/utils/languages';
+import { languageDisplayName, languageFor } from '@/utils/languages';
 import { leaderboardShareUrl, shareLink } from '@/utils/share';
 
 // LeaderboardPage.vue at phone width: hero, board / period / language filters (kept in the link, so
@@ -49,8 +50,14 @@ export default function LeaderboardScreen() {
     const visibility = useMutation({
         mutationFn: setLeaderboardVisibility,
         onMutate: () => setVisibilityError(''),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['leaderboard'] }),
-        onError: (error) => setVisibilityError(errorMessage(t, error)),
+        onSuccess: (_data, visible) => {
+            toast(t(visible ? 'leaderboardShownToast' : 'leaderboardHiddenToast'));
+            return queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
+        },
+        onError: (error) => {
+            setVisibilityError(errorMessage(t, error));
+            toastError(errorMessage(t, error));
+        },
     });
 
     const numberFormat = new Intl.NumberFormat(locale);
@@ -73,8 +80,8 @@ export default function LeaderboardScreen() {
     const languageCodes = [...(data?.languages ?? [])];
     if (language && !languageCodes.includes(language)) languageCodes.unshift(language);
     const languageOptions = [
-        { value: '', label: `🌐 ${t('leaderboardAllLanguages')}` },
-        ...languageCodes.map((code) => ({ value: code, label: languageLabel(code, locale) })),
+        { value: '', label: t('leaderboardAllLanguages'), flag: '🌐' },
+        ...languageCodes.map((code) => ({ value: code, label: languageDisplayName(code, locale), flag: languageFor(code).flag })),
     ];
 
     function shareRank() {
@@ -212,10 +219,10 @@ const styles = StyleSheet.create({
     },
     pageWithBar: { paddingBottom: 110 },
     hero: { alignItems: 'center', gap: 4, marginBottom: 10 },
-    title: { fontFamily: fonts.bold, fontSize: 34, lineHeight: 38, letterSpacing: -1.5, color: colors.ink, textAlign: 'center' },
+    title: { fontFamily: fonts.heading, fontSize: 28, lineHeight: 31, letterSpacing: -1.5, color: colors.ink, textAlign: 'center' },
     // base.css em: primary-dark, weight 400; the leaderboard title keeps it upright.
     titleAccent: { fontFamily: fonts.regular, color: colors.primaryDark },
-    lead: { fontSize: fontSize.lead, lineHeight: 29, textAlign: 'center' },
+    lead: { fontSize: fontSize.lead, lineHeight: 27, textAlign: 'center' },
     controls: { gap: 8 },
     selects: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     note: { textAlign: 'center' },

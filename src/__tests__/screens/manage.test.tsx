@@ -88,6 +88,11 @@ beforeEach(async () => {
     await signIn('learner@example.test', 'secret-password');
 });
 
+/** A backoffice notice shows inline and as a toast (DeckEditor.vue run()). */
+async function expectNotice(text: string) {
+    await waitFor(() => expect(screen.getAllByTestId('toast-message').some((toast) => toast.props.children === text)).toBe(true));
+}
+
 /** Confirms the next native confirmation dialog with its destructive button. */
 function confirmNextAlert() {
     jest.spyOn(Alert, 'alert').mockImplementationOnce((_title, _message, buttons) => {
@@ -142,7 +147,7 @@ describe('Manage: the learner’s decks', () => {
         confirmNextAlert();
         await fireEvent.press(await screen.findByTestId('delete-deck-11'));
         expect(Alert.alert).toHaveBeenCalledWith(t('deleteDeckConfirm', { title: 'Brouillon' }), undefined, expect.any(Array));
-        expect(await screen.findByText(t('deckDeleted'))).toBeTruthy();
+        await expectNotice(t('deckDeleted'));
         expect(call('DELETE', '/api/decks/11')![1].headers.Authorization).toBe('Bearer yca_1');
     });
 
@@ -170,7 +175,7 @@ describe('Manage: the learner’s decks', () => {
         await renderWithProviders(<ManageDecksScreen />);
 
         await fireEvent.press(await screen.findByTestId('import-deck'));
-        expect(await screen.findByText(t('deckFileNoCards'))).toBeTruthy();
+        await expectNotice(t('deckFileNoCards'));
         expect(router.push).not.toHaveBeenCalled();
     });
 });
@@ -187,6 +192,11 @@ describe('Manage: a new deck', () => {
         await fireEvent.press(screen.getByTestId('deck-target-language-option-de-DE'));
         await fireEvent.press(screen.getByTestId('deck-category'));
         await fireEvent.press(await screen.findByTestId('deck-category-option-food'));
+        // One choice sets both the band and the CEFR level (DeckSettingsForm.vue levelChoice).
+        await fireEvent.press(screen.getByTestId('deck-level'));
+        expect(screen.getByText('A2 · Beginner')).toBeTruthy();
+        await fireEvent.press(screen.getByTestId('deck-level-option-A2'));
+        expect(screen.getByTestId('deck-level')).toHaveTextContent('A2 · Beginner');
         await fireEvent(screen.getByTestId('deck-public'), 'valueChange', true);
         await fireEvent.press(screen.getByTestId('save-deck'));
 
@@ -199,6 +209,8 @@ describe('Manage: a new deck', () => {
             sourceLanguage: 'en-US',
             targetLanguage: 'de-DE',
             category: 'food',
+            level: 'beginner',
+            cefrLevel: 'A2',
             isPublic: true,
             imageOnlyPractice: false,
         });
@@ -232,7 +244,7 @@ describe('Manage: the deck editor', () => {
         await fireEvent.changeText(screen.getByTestId('deck-title'), 'Les fruits d’été');
         await fireEvent.press(screen.getByTestId('save-deck'));
 
-        expect(await screen.findByText(t('deckSaved'))).toBeTruthy();
+        await expectNotice(t('deckSaved'));
         expect(JSON.parse(call('PUT', '/api/decks/9')![1].body)).toMatchObject({
             title: 'Les fruits d’été',
             category: 'food',
@@ -261,7 +273,7 @@ describe('Manage: the deck editor', () => {
         await fireEvent.press(screen.getByTestId('card-image-browse'));
         expect(await screen.findByTestId('card-image-preview')).toBeTruthy();
         await fireEvent.press(screen.getByTestId('save-card'));
-        expect(await screen.findByText(t('cardAdded'))).toBeTruthy();
+        await expectNotice(t('cardAdded'));
         const parts = await multipartParts(call('POST', '/api/decks/9/cards')![1].body);
         expect(parts.prompt.content).toBe('cherry');
         expect(parts.answer.content).toBe('cerise');
@@ -275,7 +287,7 @@ describe('Manage: the deck editor', () => {
         expect(screen.getByTestId('card-accepted').props.value).toBe('une pomme');
         await fireEvent.press(screen.getByTestId('card-image-remove'));
         await fireEvent.press(screen.getByTestId('save-card'));
-        expect(await screen.findByText(t('cardUpdated'))).toBeTruthy();
+        await expectNotice(t('cardUpdated'));
         expect(JSON.parse(call('PUT', '/api/decks/9/cards/31')![1].body)).toEqual({
             prompt: 'apple',
             answer: 'pomme',
@@ -286,7 +298,7 @@ describe('Manage: the deck editor', () => {
 
         confirmNextAlert();
         await fireEvent.press(screen.getByTestId('delete-card-32'));
-        expect(await screen.findByText(t('cardDeleted'))).toBeTruthy();
+        await expectNotice(t('cardDeleted'));
         expect(call('DELETE', '/api/decks/9/cards/32')).toBeTruthy();
     });
 
@@ -311,12 +323,12 @@ describe('Manage: the deck editor', () => {
         // Opens on the deck's card images (one card has a picture).
         await fireEvent.press(screen.getByTestId('cover-library-item'));
         await fireEvent.press(screen.getByTestId('use-cover'));
-        expect(await screen.findByText(t('featureImageSaved'))).toBeTruthy();
+        await expectNotice(t('featureImageSaved'));
         expect(JSON.parse(call('POST', '/api/decks/9/cover')![1].body)).toEqual({ cardId: 31 });
         expect(screen.getByTestId('deck-cover-preview')).toBeTruthy();
 
         await fireEvent.press(screen.getByTestId('remove-deck-cover'));
-        expect(await screen.findByText(t('featureImageRemoved'))).toBeTruthy();
+        await expectNotice(t('featureImageRemoved'));
         expect(screen.getByTestId('set-deck-cover')).toBeTruthy();
     });
 
@@ -363,7 +375,7 @@ describe('Manage: the deck editor', () => {
             position: 'center',
         });
         await fireEvent.press(screen.getByTestId('use-draft'));
-        expect(await screen.findByText(t('featureImageSaved'))).toBeTruthy();
+        await expectNotice(t('featureImageSaved'));
         expect(JSON.parse(call('POST', '/api/decks/9/cover')![1].body)).toEqual({ draftId: 'a'.repeat(64) });
     });
 
@@ -392,6 +404,98 @@ describe('Manage: the deck editor', () => {
         await fireEvent.press(await screen.findByTestId('delete-deck'));
         await waitFor(() => expect(router.back).toHaveBeenCalled());
         await act(async () => {});
+    });
+
+    it('marks the AI-written cards as reviewed', async () => {
+        deck = managedDeck({
+            reviewPendingCount: 1,
+            cards: [{ ...managedDeck().cards[0], machineTranslated: true }],
+        });
+        routes['POST /api/decks/9/review'] = () => {
+            deck = { ...deck, reviewPendingCount: 0, cards: deck.cards.map((card) => ({ ...card, machineTranslated: false })) };
+            return jsonResponse(200, { reviewed: 1 });
+        };
+        useLocalSearchParams.mockReturnValue({ id: '9', tab: 'flashcards' });
+        await renderWithProviders(<DeckEditorScreen />);
+
+        expect(await screen.findByTestId('cards-review-bar')).toBeTruthy();
+        expect(screen.getByTestId(`card-ai-${deck.cards[0].id}`)).toHaveTextContent(/AI/);
+        await fireEvent.press(screen.getByTestId('mark-reviewed'));
+
+        await waitFor(() => expect(screen.queryByTestId('cards-review-bar')).toBeNull());
+        expect(call('POST', '/api/decks/9/review')).toBeTruthy();
+        await expectNotice(t('cardsMarkedReviewed'));
+    });
+
+    it('links another language version of the deck, and unlinks it', async () => {
+        const spanish = {
+            id: 12,
+            title: 'Las frutas',
+            sourceLanguage: 'en-US',
+            targetLanguage: 'es-ES',
+            isPublic: false,
+            isOriginal: true,
+            ownerName: 'Hana',
+            cardCount: 8,
+        };
+        let members: object[] = [];
+        routes['GET /api/decks/9/family'] = () => jsonResponse(200, { decks: members, generation: null });
+        routes['GET /api/decks/9/family/candidates'] = () => jsonResponse(200, { decks: members.length ? [] : [spanish] });
+        routes['POST /api/decks/9/family'] = () => {
+            members = [
+                {
+                    ...managedDeck(),
+                    isOriginal: true,
+                    isCurrent: true,
+                    canEdit: true,
+                    reviewPendingCount: 0,
+                    translation: null,
+                    ownerName: 'Hana',
+                    cardCount: 2,
+                },
+                { ...spanish, isOriginal: false, isCurrent: false, canEdit: true, reviewPendingCount: 0, translation: null },
+            ];
+            return jsonResponse(200, { decks: members, generation: null });
+        };
+        routes['DELETE /api/decks/12/family'] = () => {
+            members = [];
+            return jsonResponse(200, { decks: [], generation: null });
+        };
+        useLocalSearchParams.mockReturnValue({ id: '9', tab: 'languages' });
+        await renderWithProviders(<DeckEditorScreen />);
+
+        expect(await screen.findByText(t('deckStandsAlone'))).toBeTruthy();
+        await fireEvent.press(await screen.findByTestId('deck-family-link-12'));
+
+        expect(JSON.parse(call('POST', '/api/decks/9/family')![1].body)).toEqual({ deckId: 12 });
+        expect(await screen.findByTestId('deck-family-member-12')).toBeTruthy();
+        expect(screen.getByText(t('deckLanguagesCount', { count: 2 }))).toBeTruthy();
+        await expectNotice(t('deckFamilyLinked', { title: 'Las frutas' }));
+
+        await fireEvent.press(screen.getByTestId('deck-family-unlink-12'));
+        await waitFor(() => expect(screen.queryByTestId('deck-family-member-12')).toBeNull());
+        expect(call('DELETE', '/api/decks/12/family')).toBeTruthy();
+    });
+
+    it('shows why a deck cannot join the family', async () => {
+        const french = {
+            id: 13,
+            title: 'Fruits again',
+            sourceLanguage: 'en-US',
+            targetLanguage: 'fr-FR',
+            isPublic: false,
+            isOriginal: true,
+            ownerName: 'Hana',
+            cardCount: 3,
+        };
+        routes['GET /api/decks/9/family'] = () => jsonResponse(200, { decks: [], generation: null });
+        routes['GET /api/decks/9/family/candidates'] = () => jsonResponse(200, { decks: [french] });
+        routes['POST /api/decks/9/family'] = () => jsonResponse(400, { detail: 'familyPairTaken' });
+        useLocalSearchParams.mockReturnValue({ id: '9', tab: 'languages' });
+        await renderWithProviders(<DeckEditorScreen />);
+
+        await fireEvent.press(await screen.findByTestId('deck-family-link-13'));
+        expect(await screen.findAllByText(t('familyPairTaken'))).toHaveLength(2);
     });
 
     it('says so when the deck is not the learner’s', async () => {

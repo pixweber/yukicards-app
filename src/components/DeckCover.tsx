@@ -1,11 +1,11 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { apiImageSource } from '@/api/images';
 import type { DeckSummary } from '@/api/types';
 import { LanguagePair } from '@/components/LanguagePair';
-import { colors, fonts } from '@/theme/tokens';
+import { colors, fonts, maxFontScale } from '@/theme/tokens';
 import { deckCoverHue, deckCoverPlaceholder, deckInitial, deckInitialColor } from '@/utils/decks';
 
 type Props = {
@@ -15,11 +15,15 @@ type Props = {
     initialSize?: number;
     /** The frosted language-pair pill; small thumbnails leave it out (it cannot fit). */
     showLanguages?: boolean;
+    /** Deck cards: the compact language pill. */
+    compact?: boolean;
+    /** Overlays drawn on top of the cover, such as the deck card's badges (.deck-cover-bottom). */
+    children?: ReactNode;
 };
 
 // .deck-cover / .deck-detail-cover: a 2:1 slot with the feature image, or the language-pair tint and the
 // title's first letter; the language pair sits on it in a frosted pill.
-export function DeckCover({ deck, style, initialSize = 72, showLanguages = true }: Props) {
+export function DeckCover({ deck, style, initialSize = 72, showLanguages = true, compact = false, children }: Props) {
     const [failed, setFailed] = useState(false);
     const [failedUrl, setFailedUrl] = useState(deck.coverUrl);
     // A new cover URL deserves a new try (DeckCard.vue resets coverFailed on change).
@@ -42,14 +46,21 @@ export function DeckCover({ deck, style, initialSize = 72, showLanguages = true 
                 />
             ) : (
                 <Text
+                    maxFontSizeMultiplier={maxFontScale}
                     style={[styles.initial, { color: deckInitialColor(hue), fontSize: initialSize, lineHeight: initialSize * 1.1 }]}
                     importantForAccessibility="no">
                     {deckInitial(deck.title)}
                 </Text>
             )}
             {showLanguages ? (
-                <LanguagePair sourceLanguage={deck.sourceLanguage} targetLanguage={deck.targetLanguage} style={styles.pair} />
+                <LanguagePair
+                    sourceLanguage={deck.sourceLanguage}
+                    targetLanguage={deck.targetLanguage}
+                    style={styles.pair}
+                    compact={compact}
+                />
             ) : null}
+            {children}
         </View>
     );
 }

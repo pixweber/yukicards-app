@@ -3,7 +3,6 @@
 export default {
     en: {
         adminCategories: 'Deck categories',
-        categoriesEyebrow: 'Content library',
         categoriesLead: 'The topics decks are filed under on the homepage, the explore page and in the deck editor. Names are shown in each interface language.',
         allCategoriesAdmin: 'All categories',
         addCategory: 'Add category',
@@ -47,7 +46,6 @@ export default {
     },
     fr: {
         adminCategories: 'Catégories de decks',
-        categoriesEyebrow: 'Bibliothèque de contenu',
         categoriesLead: 'Les thèmes sous lesquels les decks sont classés sur la page d’accueil, la page Explorer et dans l’éditeur de deck. Les noms s’affichent dans chaque langue de l’interface.',
         allCategoriesAdmin: 'Toutes les catégories',
         addCategory: 'Ajouter une catégorie',

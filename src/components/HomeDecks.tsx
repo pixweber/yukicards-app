@@ -3,11 +3,13 @@ import { router } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { errorMessage } from '@/api/errors';
-import { fetchCategories, fetchPublicDecks } from '@/api/public';
+import { fetchCategories, fetchPublicDeckPage } from '@/api/public';
 import type { DeckSummary } from '@/api/types';
+import { AppText } from '@/components/AppText';
 import { DeckCard } from '@/components/DeckCard';
 import { FormAlert } from '@/components/FormAlert';
 import { SectionHeader } from '@/components/SectionHeader';
+import { useLearning } from '@/features/learning/learning';
 import { useI18n } from '@/i18n/I18nProvider';
 import { colors } from '@/theme/tokens';
 
@@ -21,8 +23,13 @@ export function HomeDecks() {
     const { t } = useI18n();
     const { width } = useWindowDimensions();
     const categories = useQuery({ queryKey: ['categories'], queryFn: fetchCategories });
-    const filters = { sort: 'popular' as const, category: '', q: '', from: '', to: '' };
-    const decks = useQuery({ queryKey: ['publicDecks', filters], queryFn: () => fetchPublicDecks(filters) });
+    // Like PublicDeckBrowser.vue: the learner's active language pair, and only the first page.
+    const { activePair } = useLearning();
+    const filters = { sort: 'popular' as const, category: '', q: '', from: activePair?.from ?? '', to: activePair?.to ?? '' };
+    const decks = useQuery({
+        queryKey: ['publicDecks', 'home', filters],
+        queryFn: async () => (await fetchPublicDeckPage(filters, 1, HOME_DECK_LIMIT)).decks,
+    });
     // A little of the next card shows, so the row reads as swipeable.
     const cardWidth = Math.min(320, width - 72);
 
@@ -40,7 +47,12 @@ export function HomeDecks() {
                     <FormAlert tone="error" message={errorMessage(t, decks.error)} />
                 </View>
             ) : null}
-            {decks.data ? (
+            {decks.data && !decks.data.length ? (
+                <AppText variant="muted" style={styles.empty}>
+                    {t('noPublicDecksLead')}
+                </AppText>
+            ) : null}
+            {decks.data?.length ? (
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -49,7 +61,13 @@ export function HomeDecks() {
                     contentContainerStyle={styles.list}>
                     {decks.data.slice(0, HOME_DECK_LIMIT).map((deck) => (
                         <View key={deck.id} style={{ width: cardWidth }}>
-                            <DeckCard deck={deck} categories={categories.data} onOpen={openPractice} onPractice={openPractice} />
+                            <DeckCard
+                                deck={deck}
+                                categories={categories.data}
+                                onOpen={openPractice}
+                                onPractice={openPractice}
+                                style={styles.card}
+                            />
                         </View>
                     ))}
                 </ScrollView>
@@ -59,8 +77,10 @@ export function HomeDecks() {
 }
 
 const styles = StyleSheet.create({
-    section: { gap: 8 },
+    card: { flex: 1 },
+    empty: { paddingHorizontal: 20 },
+    section: { gap: 4 },
     loading: { marginVertical: 24 },
     error: { paddingHorizontal: 20 },
-    list: { gap: 12, paddingHorizontal: 20, paddingVertical: 4, alignItems: 'stretch' },
+    list: { gap: 12, paddingHorizontal: 20, paddingVertical: 2, alignItems: 'stretch' },
 });

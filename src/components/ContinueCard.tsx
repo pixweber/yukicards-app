@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     cover: { width: 64, aspectRatio: 1, borderRadius: radius.md },
     text: { flex: 1, minWidth: 0, gap: 2 },
-    title: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 22, color: colors.ink },
+    title: { fontFamily: fonts.heading, fontSize: 16, lineHeight: 21, color: colors.ink },
     meta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
     flags: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     flag: { fontSize: fontSize.xs },

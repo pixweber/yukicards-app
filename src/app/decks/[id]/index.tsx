@@ -4,11 +4,16 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import {
     ArrowRightIcon,
+    CheckIcon,
     ChevronLeftIcon,
     ChevronRightIcon,
     EllipsisVerticalIcon,
+    MicrophoneIcon,
+    PencilIcon,
+    PlayCircleIcon,
     SpeakerWaveIcon,
     StopIcon,
+    XMarkIcon,
 } from 'react-native-heroicons/outline';
 
 import { fetchDeckReport, fetchMyDecks } from '@/api/decks';
@@ -18,15 +23,19 @@ import type { DeckSummary, PracticeReport, ReportAttempt } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { BetaBadge, LevelBadge } from '@/components/DeckBadges';
 import { DeckCover } from '@/components/DeckCover';
 import { EmptyState } from '@/components/EmptyState';
 import { FormAlert } from '@/components/FormAlert';
 import { PracticeModeSheet } from '@/components/PracticeModeSheet';
 import { ShareButton } from '@/components/ShareButton';
+import { DeckCards } from '@/features/deck/DeckCards';
+import { DeckRanking, deckRankingKey } from '@/features/deck/DeckRanking';
+import { DeckSiblings } from '@/features/deck/DeckSiblings';
 import { useSpeaker } from '@/features/practice/useSpeaker';
 import { useI18n } from '@/i18n/I18nProvider';
 import { colors, fonts, fontSize, minTouchTarget, radius } from '@/theme/tokens';
-import { formatDuration, relativeTime } from '@/utils/format';
+import { compactRelativeTime, formatDuration } from '@/utils/format';
 import { openPractice } from '@/utils/navigation';
 
 /**
@@ -58,6 +67,7 @@ export default function DeckDetailScreen() {
     const [page, setPage] = useState(1);
     const [modeDeck, setModeDeck] = useState<DeckSummary | null>(null);
     const deck = useMyDeck(deckId);
+    const queryClient = useQueryClient();
     const speaker = useSpeaker();
     const report = useQuery({
         queryKey: ['deckReport', deckId, page],
@@ -65,10 +75,10 @@ export default function DeckDetailScreen() {
         enabled: Boolean(user),
         placeholderData: (previous) => previous,
     });
-    // Relative times ("3 minutes ago") move on once a minute, like the web.
+    // Relative times ("3 seconds ago", "1m20 ago") tick every second, like the web.
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), 60_000);
+        const timer = setInterval(() => setNow(Date.now()), 1_000);
         return () => clearInterval(timer);
     }, []);
 
@@ -95,7 +105,11 @@ export default function DeckDetailScreen() {
             refreshControl={
                 <RefreshControl
                     refreshing={deck.isRefetching || report.isRefetching}
-                    onRefresh={() => void Promise.all([deck.refetch(), report.refetch()])}
+                    onRefresh={() => {
+                        void Promise.all([deck.refetch(), report.refetch()]);
+                        void queryClient.invalidateQueries({ queryKey: ['deckCards', deckId] });
+                        void queryClient.invalidateQueries({ queryKey: deckRankingKey(deckId) });
+                    }}
                     tintColor={colors.primary}
                 />
             }>
@@ -108,8 +122,11 @@ export default function DeckDetailScreen() {
             <AppText variant="muted">{current.description || t('defaultDeckDescription')}</AppText>
             <View style={styles.meta}>
                 <AppText style={styles.countBadge}>{t('cards', { count: current.cardCount })}</AppText>
+                {current.isBeta ? <BetaBadge testID="deck-detail-beta" /> : null}
+                <LevelBadge deck={current} testID="deck-detail-level" />
                 <AppText variant="small">{current.isOwner ? t('yourDeck') : t('by', { name: current.ownerName })}</AppText>
             </View>
+            <DeckSiblings deckId={current.id} />
             <Pressable
                 style={({ pressed }) => [styles.practice, pressed && styles.practicePressed, !current.cardCount && styles.practiceDisabled]}
                 disabled={!current.cardCount}
@@ -125,6 +142,9 @@ export default function DeckDetailScreen() {
                     <ShareButton deck={current} />
                 </View>
             ) : null}
+
+            {user ? <DeckCards deckId={current.id} /> : null}
+            {user ? <DeckRanking deckId={current.id} /> : null}
 
             <View style={styles.reportHeading}>
                 <AppText style={styles.reportTitle} accessibilityRole="header">
@@ -175,6 +195,10 @@ type ReportProps = {
 function Report({ report, now, locale, page, onPage, busy, speaker }: ReportProps) {
     const { t } = useI18n();
     const { summary, recentAttempts, recentAttemptsPagination: pagination } = report;
+    // Recent answers: all of them, or only those to review.
+    const [filter, setFilter] = useState<'all' | 'review'>('all');
+    const reviewCount = recentAttempts.filter((attempt) => !attempt.passed).length;
+    const visible = recentAttempts.filter((attempt) => filter === 'all' || !attempt.passed);
     const stats: [string, string][] = [
         [String(summary.total), t('cardsChecked')],
         [String(summary.correct), t('fullyCorrect')],
@@ -197,10 +221,33 @@ function Report({ report, now, locale, page, onPage, busy, speaker }: ReportProp
 
             {recentAttempts.length ? (
                 <View>
-                    <AppText style={styles.recentTitle}>{t('recentAnswers')}</AppText>
-                    {recentAttempts.map((attempt, index) => (
-                        <Attempt key={attempt.id} attempt={attempt} now={now} locale={locale} striped={index % 2 === 1} speaker={speaker} />
-                    ))}
+                    <View style={styles.recentHeader}>
+                        <AppText style={styles.recentTitle} accessibilityRole="header">
+                            {t('recentAnswers')}
+                        </AppText>
+                        <View style={styles.filter} accessibilityRole="radiogroup" accessibilityLabel={t('answersFilterLabel')}>
+                            {(['all', 'review'] as const).map((value) => (
+                                <Pressable
+                                    key={value}
+                                    style={[styles.filterButton, filter === value && styles.filterButtonActive]}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ checked: filter === value }}
+                                    onPress={() => setFilter(value)}
+                                    testID={`answers-filter-${value}`}>
+                                    <AppText style={[styles.filterText, filter === value && styles.filterTextActive]}>
+                                        {value === 'all' ? t('answersFilterAll') : t('answersFilterReview', { count: reviewCount })}
+                                    </AppText>
+                                </Pressable>
+                            ))}
+                        </View>
+                    </View>
+                    {visible.length ? (
+                        visible.map((attempt) => <Attempt key={attempt.id} attempt={attempt} now={now} locale={locale} speaker={speaker} />)
+                    ) : (
+                        <AppText variant="small" testID="answers-none-to-review">
+                            {t('answersNoneToReview')}
+                        </AppText>
+                    )}
                 </View>
             ) : (
                 <AppText variant="small" testID="report-empty">
@@ -209,25 +256,25 @@ function Report({ report, now, locale, page, onPage, busy, speaker }: ReportProp
             )}
 
             {pagination.totalPages > 1 ? (
-                <View style={styles.pagination}>
-                    <AppText variant="small">{t('reportTotal', { count: pagination.total })}</AppText>
+                <View style={styles.pagination} accessibilityLabel={t('recentAnswersPagination')}>
+                    <AppText variant="small">{t('recentAnswersTotal', { count: pagination.total })}</AppText>
                     <View style={styles.pager}>
                         <Pressable
                             style={[styles.pageButton, (busy || page === 1) && styles.pageButtonDisabled]}
                             disabled={busy || page === 1}
                             accessibilityRole="button"
-                            accessibilityLabel={t('previousPage')}
+                            accessibilityLabel={t('previousRecentAnswers')}
                             onPress={() => onPage(page - 1)}>
                             <ChevronLeftIcon color={colors.muted} size={17} />
                         </Pressable>
                         <AppText style={styles.pageLabel}>
-                            {t('reportPage', { page: pagination.page, pages: pagination.totalPages })}
+                            {t('recentAnswersPage', { page: pagination.page, total: pagination.totalPages })}
                         </AppText>
                         <Pressable
                             style={[styles.pageButton, (busy || page >= pagination.totalPages) && styles.pageButtonDisabled]}
                             disabled={busy || page >= pagination.totalPages}
                             accessibilityRole="button"
-                            accessibilityLabel={t('nextPage')}
+                            accessibilityLabel={t('nextRecentAnswers')}
                             onPress={() => onPage(page + 1)}>
                             <ChevronRightIcon color={colors.muted} size={17} />
                         </Pressable>
@@ -238,17 +285,31 @@ function Report({ report, now, locale, page, onPage, busy, speaker }: ReportProp
     );
 }
 
-type AttemptProps = { attempt: ReportAttempt; now: number; locale: string; striped: boolean; speaker: Speaker };
+type AttemptProps = { attempt: ReportAttempt; now: number; locale: string; speaker: Speaker };
 
-function Attempt({ attempt, now, locale, striped, speaker }: AttemptProps) {
+// .attempt-row: ✓ or ✗, the card and its answer, what was typed and said (each marked right or wrong),
+// when, how long, and the two sounds (the native pronunciation, the learner's own recording).
+function Attempt({ attempt, now, locale, speaker }: AttemptProps) {
     const { t } = useI18n();
     const nativeKey = `${attempt.id}:native`;
     const recordedKey = `${attempt.id}:recorded`;
     // A second tap on the playing sound stops it (DeckDetail.vue playAudio).
     const toggle = (key: string, start: () => void) => (speaker.playingKey === key ? speaker.stop() : start());
+    const exactTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(attempt.createdAt));
     return (
-        <View style={[styles.attempt, striped && styles.attemptStriped]} testID={`attempt-${attempt.id}`}>
+        <View style={styles.attempt} testID={`attempt-${attempt.id}`}>
             <View style={styles.attemptTop}>
+                <View
+                    style={[styles.result, attempt.passed ? styles.resultPassed : styles.resultReview]}
+                    accessible
+                    accessibilityLabel={attempt.passed ? t('resultCorrect') : t('review')}
+                    testID={`attempt-result-${attempt.id}`}>
+                    {attempt.passed ? (
+                        <CheckIcon color={colors.success} size={16} strokeWidth={2.5} />
+                    ) : (
+                        <XMarkIcon color={colors.danger} size={16} strokeWidth={2.5} />
+                    )}
+                </View>
                 <View style={styles.attemptPair}>
                     <AppText style={styles.attemptPrompt} numberOfLines={2}>
                         {attempt.prompt ?? '—'}
@@ -260,56 +321,85 @@ function Attempt({ attempt, now, locale, striped, speaker }: AttemptProps) {
                         </AppText>
                     </View>
                 </View>
-                <AppText style={[styles.result, attempt.passed ? styles.resultPassed : styles.resultReview]}>
-                    {attempt.passed ? t('resultCorrect') : t('review')}
+                <View style={styles.attemptAudio}>
+                    <AudioButton
+                        accessibilityLabel={t('listenNativeAudio')}
+                        icon="native"
+                        playing={speaker.playingKey === nativeKey}
+                        loading={speaker.loadingKey === nativeKey}
+                        onPress={() =>
+                            toggle(nativeKey, () => void speaker.speak(attempt.expectedAnswer, attempt.targetLanguage, nativeKey))
+                        }
+                        testID={`attempt-native-${attempt.id}`}
+                    />
+                    {attempt.audio ? (
+                        <AudioButton
+                            accessibilityLabel={t('listenRecordedAudio')}
+                            icon="recorded"
+                            playing={speaker.playingKey === recordedKey}
+                            loading={false}
+                            onPress={() => toggle(recordedKey, () => speaker.play(apiImageSource(attempt.audio!), recordedKey))}
+                            testID={`attempt-recorded-${attempt.id}`}
+                        />
+                    ) : null}
+                </View>
+            </View>
+            <View style={styles.answers}>
+                <Answer kind="typed" value={attempt.typedAnswer} passed={attempt.typingPassed} testID={`attempt-typed-${attempt.id}`} />
+                <Answer
+                    kind="spoken"
+                    value={attempt.spokenAnswer}
+                    passed={attempt.speakingPassed}
+                    testID={`attempt-spoken-${attempt.id}`}
+                />
+            </View>
+            <View style={styles.attemptMeta}>
+                <AppText variant="small" accessibilityHint={exactTime} testID={`attempt-when-${attempt.id}`}>
+                    {compactRelativeTime(attempt.createdAt, now, locale, t)}
+                </AppText>
+                <AppText variant="small" accessibilityLabel={`${t('timeLapsed')}: ${formatDuration(attempt.elapsedSeconds)}`}>
+                    · {formatDuration(attempt.elapsedSeconds)}
                 </AppText>
             </View>
-            <View style={styles.attemptDetails}>
-                <Detail label={t('typed')} value={attempt.typedAnswer} />
-                <Detail label={t('spoken')} value={attempt.spokenAnswer} />
-                <Detail label={t('timeLapsed')} value={`${attempt.elapsedSeconds} s`} />
-            </View>
-            <View style={styles.attemptAudio}>
-                <AudioButton
-                    label={t('nativeAudio')}
-                    accessibilityLabel={t('listenNativeAudio')}
-                    playing={speaker.playingKey === nativeKey}
-                    loading={speaker.loadingKey === nativeKey}
-                    onPress={() => toggle(nativeKey, () => void speaker.speak(attempt.expectedAnswer, attempt.targetLanguage, nativeKey))}
-                    testID={`attempt-native-${attempt.id}`}
-                />
-                {attempt.audio ? (
-                    <AudioButton
-                        label={t('recordedAudio')}
-                        accessibilityLabel={t('listenRecordedAudio')}
-                        playing={speaker.playingKey === recordedKey}
-                        loading={false}
-                        onPress={() => toggle(recordedKey, () => speaker.play(apiImageSource(attempt.audio!), recordedKey))}
-                        testID={`attempt-recorded-${attempt.id}`}
-                    />
-                ) : (
-                    <View style={styles.audioButton}>
-                        <AppText variant="small">{t('recordedAudio')}</AppText>
-                        <AppText variant="small">—</AppText>
-                    </View>
-                )}
-            </View>
-            <AppText variant="small">{relativeTime(attempt.createdAt, now, locale)}</AppText>
+        </View>
+    );
+}
+
+/** .attempt-answer: a pencil (typed) or microphone (spoken), the answer, and ✓ or ✗. */
+function Answer({ kind, value, passed, testID }: { kind: 'typed' | 'spoken'; value: string; passed: boolean; testID: string }) {
+    const { t } = useI18n();
+    const Icon = kind === 'typed' ? PencilIcon : MicrophoneIcon;
+    return (
+        <View
+            style={[styles.answer, !passed && styles.answerWrong]}
+            accessible
+            accessibilityLabel={`${t(kind)}: ${value || '—'}, ${passed ? t('answerPartCorrect') : t('answerPartIncorrect')}`}
+            testID={testID}>
+            <Icon color={colors.muted} size={15} />
+            <AppText style={[styles.answerValue, !passed && styles.answerValueWrong]} numberOfLines={2}>
+                {value || '—'}
+            </AppText>
+            {passed ? (
+                <CheckIcon color={colors.success} size={15} strokeWidth={2.5} />
+            ) : (
+                <XMarkIcon color={colors.danger} size={15} strokeWidth={2.5} />
+            )}
         </View>
     );
 }
 
 type AudioButtonProps = {
-    label: string;
     accessibilityLabel: string;
+    icon: 'native' | 'recorded';
     playing: boolean;
     loading: boolean;
     onPress: () => void;
     testID: string;
 };
 
-/** .audio-control: a round speaker button that turns into a stop button while playing. */
-function AudioButton({ label, accessibilityLabel, playing, loading, onPress, testID }: AudioButtonProps) {
+/** .audio-control: a round button (speaker for the native voice, play for the recording) that stops while playing. */
+function AudioButton({ accessibilityLabel, icon, playing, loading, onPress, testID }: AudioButtonProps) {
+    const Icon = icon === 'native' ? SpeakerWaveIcon : PlayCircleIcon;
     return (
         <Pressable
             style={styles.audioButton}
@@ -317,26 +407,16 @@ function AudioButton({ label, accessibilityLabel, playing, loading, onPress, tes
             accessibilityLabel={accessibilityLabel}
             onPress={onPress}
             testID={testID}>
-            <AppText variant="small">{label}</AppText>
             <View style={styles.audioIcon}>
                 {loading ? (
                     <ActivityIndicator size="small" color={colors.primaryDark} />
                 ) : playing ? (
-                    <StopIcon color={colors.primaryDark} size={16} />
+                    <StopIcon color={colors.primaryDark} size={18} />
                 ) : (
-                    <SpeakerWaveIcon color={colors.primaryDark} size={16} />
+                    <Icon color={colors.primaryDark} size={18} />
                 )}
             </View>
         </Pressable>
-    );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-    return (
-        <View style={styles.detail}>
-            <AppText variant="small">{label}</AppText>
-            <AppText numberOfLines={2}>{value || '—'}</AppText>
-        </View>
     );
 }
 
@@ -345,8 +425,8 @@ const styles = StyleSheet.create({
     page: { padding: 20, paddingBottom: 48, gap: 12 },
     cover: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, marginBottom: 6 },
     // .deck-detail-hero h1: clamp(30px, …), line-height 1.15, letter-spacing -1.5px.
-    title: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 35, letterSpacing: -1.5, color: colors.ink },
-    meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    title: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 28, letterSpacing: -1.5, color: colors.ink },
+    meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     countBadge: {
         paddingVertical: 3,
         paddingHorizontal: 7,
@@ -374,7 +454,7 @@ const styles = StyleSheet.create({
     practiceDisabled: { opacity: 0.45 },
     practiceText: { fontFamily: fonts.bold, color: colors.surface },
     reportHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 22 },
-    reportTitle: { flex: 1, fontFamily: fonts.bold, fontSize: 22, color: colors.ink },
+    reportTitle: { flex: 1, fontFamily: fonts.heading, fontSize: 19, color: colors.ink },
     report: { gap: 18 },
     // .report-stats: canvas tiles, two per row on phones.
     stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -387,30 +467,49 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: colors.line,
     },
-    statValue: { fontFamily: fonts.bold, fontSize: 27, lineHeight: 32, color: colors.ink },
-    recentTitle: { marginBottom: 10, fontFamily: fonts.bold, fontSize: 17, color: colors.ink },
-    attempt: { gap: 8, paddingVertical: 13, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: colors.line },
-    attemptStriped: { backgroundColor: colors.surface },
-    attemptTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    statValue: { fontFamily: fonts.bold, fontSize: 23, lineHeight: 27, color: colors.ink },
+    recentHeader: { gap: 10, marginBottom: 10 },
+    recentTitle: { fontFamily: fonts.heading, fontSize: 16, color: colors.ink },
+    // .attempt-filter: two segments; the chosen one is filled.
+    filter: {
+        flexDirection: 'row',
+        alignSelf: 'flex-start',
+        padding: 3,
+        borderRadius: radius.pill,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.line,
+    },
+    filterButton: { minHeight: minTouchTarget - 6, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill },
+    filterButtonActive: { backgroundColor: colors.primary },
+    filterText: { fontFamily: fonts.semibold, color: colors.muted },
+    filterTextActive: { color: colors.surface },
+    attempt: { gap: 8, paddingVertical: 13, paddingHorizontal: 4, borderTopWidth: 1, borderTopColor: colors.line },
+    attemptTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     attemptPair: { flex: 1, minWidth: 0 },
     attemptPrompt: { fontFamily: fonts.bold },
     attemptTarget: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
     attemptTargetText: { flexShrink: 1 },
-    // .attempt-row b: a pill, success when passed, primary-soft to review.
-    result: {
+    // .attempt-result: a round ✓ (success) or ✗ (danger).
+    result: { width: 28, height: 28, marginTop: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+    resultPassed: { backgroundColor: colors.successSoft },
+    resultReview: { backgroundColor: colors.dangerSoft },
+    answers: { gap: 6, paddingLeft: 38 },
+    answer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
         paddingVertical: 5,
         paddingHorizontal: 8,
-        overflow: 'hidden',
-        borderRadius: 999,
-        fontFamily: fonts.bold,
-        fontSize: fontSize.xs,
+        borderRadius: radius.sm,
+        backgroundColor: colors.successSoft,
     },
-    resultPassed: { backgroundColor: colors.successSoft, color: colors.success },
-    resultReview: { backgroundColor: colors.primarySoft, color: colors.primaryDark },
-    attemptDetails: { flexDirection: 'row', gap: 12 },
-    detail: { flex: 1, minWidth: 0 },
-    attemptAudio: { flexDirection: 'row', gap: 16 },
-    audioButton: { minHeight: minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: 8 },
+    answerWrong: { backgroundColor: colors.dangerSoft },
+    answerValue: { flex: 1, color: colors.ink },
+    answerValueWrong: { color: colors.dangerDark },
+    attemptMeta: { flexDirection: 'row', gap: 4, paddingLeft: 38 },
+    attemptAudio: { flexDirection: 'row', gap: 4 },
+    audioButton: { minWidth: minTouchTarget, minHeight: minTouchTarget, alignItems: 'center', justifyContent: 'center' },
     audioIcon: {
         width: 32,
         height: 32,

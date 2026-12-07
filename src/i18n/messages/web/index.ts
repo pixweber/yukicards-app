@@ -9,19 +9,33 @@ import leaderboard from './leaderboard';
 import aiSettings from './aiSettings';
 import adminCategories from './adminCategories';
 import mediaPicker from './mediaPicker';
+import learning from './learning';
 import adminMedia from './adminMedia';
+import adminEmails from './adminEmails';
+import adminWorkers from './adminWorkers';
+import learningLanguages from './learningLanguages';
+import deckFamilies from './deckFamilies';
+import deckLevels from './deckLevels';
+import speechCoverage from './speechCoverage';
+import adminDecks from './adminDecks';
+import adminDeckCovers from './adminDeckCovers';
+import toasts from './toasts';
+import deckPages from './deckPages';
+import adminDeckBundles from './adminDeckBundles';
+import auth from './auth';
+import deckRanking from './deckRanking';
 
 // The interface ships in English and French only while the product is changing quickly.
 // English sits underneath French as a safety net; the translation check requires every key in both.
-const english = {...en, ...ui.en, ...privacy.en, ...search.en, ...server.en, ...leaderboard.en, ...aiSettings.en, ...adminMedia.en, ...adminCategories.en, ...mediaPicker.en};
+const english = {...en, ...ui.en, ...privacy.en, ...search.en, ...server.en, ...leaderboard.en, ...aiSettings.en, ...adminMedia.en, ...adminEmails.en, ...adminWorkers.en, ...adminCategories.en, ...mediaPicker.en, ...learning.en, ...learningLanguages.en, ...deckFamilies.en, ...deckLevels.en, ...speechCoverage.en, ...adminDecks.en, ...adminDeckCovers.en, ...toasts.en, ...deckPages.en, ...adminDeckBundles.en, ...auth.en, ...deckRanking.en};
 
 export default {
     en: english,
-    fr: {...english, ...fr, ...ui.fr, ...privacy.fr, ...search.fr, ...server.fr, ...leaderboard.fr, ...aiSettings.fr, ...adminMedia.fr, ...adminCategories.fr, ...mediaPicker.fr},
+    fr: {...english, ...fr, ...ui.fr, ...privacy.fr, ...search.fr, ...server.fr, ...leaderboard.fr, ...aiSettings.fr, ...adminMedia.fr, ...adminEmails.fr, ...adminWorkers.fr, ...adminCategories.fr, ...mediaPicker.fr, ...learning.fr, ...learningLanguages.fr, ...deckFamilies.fr, ...deckLevels.fr, ...speechCoverage.fr, ...adminDecks.fr, ...adminDeckCovers.fr, ...toasts.fr, ...deckPages.fr, ...adminDeckBundles.fr, ...auth.fr, ...deckRanking.fr},
 };
 
 // Raw per-locale strings without the English fallback, used by the translation completeness check.
 export const translationSources = {
     en: english,
-    fr: {...fr, ...ui.fr, ...privacy.fr, ...search.fr, ...server.fr, ...leaderboard.fr, ...aiSettings.fr, ...adminMedia.fr, ...adminCategories.fr, ...mediaPicker.fr},
+    fr: {...fr, ...ui.fr, ...privacy.fr, ...search.fr, ...server.fr, ...leaderboard.fr, ...aiSettings.fr, ...adminMedia.fr, ...adminEmails.fr, ...adminWorkers.fr, ...adminCategories.fr, ...mediaPicker.fr, ...learning.fr, ...learningLanguages.fr, ...deckFamilies.fr, ...deckLevels.fr, ...speechCoverage.fr, ...adminDecks.fr, ...adminDeckCovers.fr, ...toasts.fr, ...deckPages.fr, ...adminDeckBundles.fr, ...auth.fr, ...deckRanking.fr},
 };

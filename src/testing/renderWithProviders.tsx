@@ -1,9 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AuthProvider } from '@/auth/AuthProvider';
+import { ToastHost } from '@/features/feedback/ToastHost';
 import { I18nProvider } from '@/i18n/I18nProvider';
+
+const testSafeArea = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
 /** Renders a screen with the same providers as src/app/_layout.tsx. */
 export async function renderWithProviders(element: ReactElement) {
@@ -12,11 +16,16 @@ export async function renderWithProviders(element: ReactElement) {
         defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
     });
     return render(
-        <QueryClientProvider client={client}>
-            <I18nProvider>
-                <AuthProvider>{element}</AuthProvider>
-            </I18nProvider>
-        </QueryClientProvider>,
+        <SafeAreaProvider initialMetrics={testSafeArea}>
+            <QueryClientProvider client={client}>
+                <I18nProvider>
+                    <AuthProvider>
+                        {element}
+                        <ToastHost />
+                    </AuthProvider>
+                </I18nProvider>
+            </QueryClientProvider>
+        </SafeAreaProvider>,
     );
 }
 

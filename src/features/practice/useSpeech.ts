@@ -9,6 +9,8 @@ export const LISTEN_TIMEOUT_MS = 15_000;
 type SpeechState = {
     listening: boolean;
     transcript: string;
+    /** Every guess the recogniser offered for the utterance, best first; the server accepts the best match. */
+    alternatives: string[];
     /** Local WAV of the spoken answer, ready once listening has ended (Android 13+ / iOS). */
     recordingUri: string | null;
     /** A message key (speechNoResult, speechError…), with params for speechError. */
@@ -22,7 +24,7 @@ type SpeechState = {
 
 export type MicBlocked = 'ask' | 'settings' | null;
 
-const idle: SpeechState = { listening: false, transcript: '', recordingUri: null, error: null, micBlocked: null };
+const idle: SpeechState = { listening: false, transcript: '', alternatives: [], recordingUri: null, error: null, micBlocked: null };
 
 /**
  * The "Say it aloud" button (PracticeSession.vue startListening) on the platform recognizer:
@@ -46,7 +48,8 @@ export function useSpeech() {
         const transcript = event.results[0]?.transcript ?? '';
         if (transcript) {
             heard.current = transcript;
-            setState((current) => ({ ...current, transcript }));
+            const alternatives = event.results.map((item) => item.transcript).filter(Boolean);
+            setState((current) => ({ ...current, transcript, alternatives }));
             // One answer is all we need. While recording, Android keeps a "segmented session" open for more
             // speech (about 1.6 s after the result on a Galaxy A26), so close it now: `end` and the recording follow.
             if (event.isFinal) ExpoSpeechRecognitionModule.stop();
@@ -98,6 +101,14 @@ export function useSpeech() {
         }, LISTEN_TIMEOUT_MS);
     }, []);
 
+    /** Stops listening without keeping anything ("I don't know" while the microphone is open). */
+    const cancel = useCallback(() => {
+        if (active.current) ExpoSpeechRecognitionModule.abort();
+        clearTimeout(timeout.current);
+        active.current = false;
+        setState((current) => ({ ...current, listening: false }));
+    }, []);
+
     /** Cancels any recognition and forgets the previous answer (next card, retry). */
     const reset = useCallback(() => {
         if (active.current) ExpoSpeechRecognitionModule.abort();
@@ -146,5 +157,5 @@ export function useSpeech() {
         return permission.granted;
     }, [micBlocked]);
 
-    return { ...state, available: ExpoSpeechRecognitionModule.isRecognitionAvailable(), start, reset, enableMic };
+    return { ...state, available: ExpoSpeechRecognitionModule.isRecognitionAvailable(), start, reset, cancel, enableMic };
 }

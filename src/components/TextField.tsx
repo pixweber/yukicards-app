@@ -1,10 +1,10 @@
-import { type ComponentType, forwardRef, useState } from 'react';
+import { type ComponentType, forwardRef, type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 import { EyeIcon, EyeSlashIcon } from 'react-native-heroicons/outline';
 
 import { AppText } from '@/components/AppText';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, minTouchTarget } from '@/theme/tokens';
+import { colors, fonts, maxFontScale, minTouchTarget } from '@/theme/tokens';
 
 type IconProps = { color?: string; size?: number };
 
@@ -15,21 +15,34 @@ type Props = TextInputProps & {
     icon?: ComponentType<IconProps>;
     /** Masks the value and adds the show/hide password button. */
     password?: boolean;
+    /** Shows the password (a generated one) until the learner hides it again. */
+    revealPassword?: boolean;
+    /** A small action beside the label, e.g. "Generate password". */
+    labelAction?: ReactNode;
 };
 
 export const TextField = forwardRef<TextInputInstance, Props>(function TextField(
-    { label, icon: Icon, password, style, onFocus, onBlur, ...props },
+    { label, icon: Icon, password, revealPassword = false, labelAction, style, onFocus, onBlur, ...props },
     ref,
 ) {
     const { t } = useI18n();
     const [focused, setFocused] = useState(false);
-    const [visible, setVisible] = useState(false);
+    const [visible, setVisible] = useState(revealPassword);
+    // A newly generated password is shown (React's "adjust state during render" pattern).
+    const [revealed, setRevealed] = useState(revealPassword);
+    if (revealPassword !== revealed) {
+        setRevealed(revealPassword);
+        if (revealPassword) setVisible(true);
+    }
 
     return (
         <View style={styles.field}>
-            <AppText variant="label" style={styles.label} nativeID={`${label}-label`}>
-                {label}
-            </AppText>
+            <View style={styles.labelRow}>
+                <AppText variant="label" style={styles.label} nativeID={`${label}-label`}>
+                    {label}
+                </AppText>
+                {labelAction}
+            </View>
             <View style={[styles.control, focused && styles.controlFocused]}>
                 {Icon ? (
                     <View style={styles.icon} pointerEvents="none">
@@ -37,6 +50,7 @@ export const TextField = forwardRef<TextInputInstance, Props>(function TextField
                     </View>
                 ) : null}
                 <TextInput
+                    maxFontSizeMultiplier={maxFontScale}
                     ref={ref}
                     accessibilityLabel={label}
                     placeholderTextColor={colors.muted}
@@ -71,7 +85,8 @@ export const TextField = forwardRef<TextInputInstance, Props>(function TextField
 
 const styles = StyleSheet.create({
     field: { gap: 7 },
-    label: { fontSize: 15 },
+    labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    label: { fontSize: 14 },
     control: {
         minHeight: 48,
         justifyContent: 'center',
@@ -83,7 +98,7 @@ const styles = StyleSheet.create({
     // box-shadow: 0 0 0 3px primary at 12% → a primary border with a soft outline.
     controlFocused: { borderColor: colors.primary, outlineColor: 'rgba(0, 113, 235, 0.12)', outlineWidth: 3, outlineStyle: 'solid' },
     icon: { position: 'absolute', left: 13, zIndex: 1 },
-    input: { minHeight: 46, paddingVertical: 12, paddingHorizontal: 13, fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
+    input: { minHeight: 46, paddingVertical: 12, paddingHorizontal: 13, fontFamily: fonts.regular, fontSize: 15, color: colors.ink },
     inputWithIcon: { paddingLeft: 40 },
     inputWithToggle: { paddingRight: 48 },
     toggle: {

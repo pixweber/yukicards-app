@@ -6,7 +6,7 @@ import { AppState, Linking } from 'react-native';
 
 import PracticeScreen from '@/app/decks/[id]/practice';
 import { apiUrl } from '@/api/client';
-import type { CheckResult, PracticeDeck } from '@/api/types';
+import type { CheckResult, DeckSessionResult, PracticeDeck } from '@/api/types';
 import { signIn, signOut } from '@/auth/session';
 import { multipartParts } from '@/testing/multipart';
 import { jsonResponse, renderWithProviders, tokenResponse } from '@/testing/renderWithProviders';
@@ -45,11 +45,22 @@ const deck: PracticeDeck = {
 
 let practiceDeck: PracticeDeck;
 let checkResults: CheckResult[];
+let finishResult: DeckSessionResult;
 let fetchMock: jest.Mock;
 const calls = (part: string) => fetchMock.mock.calls.filter(([url]) => String(url).includes(part));
 
 beforeEach(async () => {
     practiceDeck = deck;
+    finishResult = {
+        score: 14,
+        previousScore: 9,
+        cardCount: 2,
+        passed: 1,
+        ranked: true,
+        rank: 2,
+        total: 3,
+        ahead: { displayName: 'Léa', score: 20 },
+    };
     checkResults = [
         { passed: true, typingPassed: true, speakingPassed: true, correctAnswer: 'au revoir', points: 14 },
         { passed: false, typingPassed: false, speakingPassed: true, correctAnswer: 'merci', points: 0 },
@@ -59,6 +70,9 @@ beforeEach(async () => {
         if (url.includes('/api/tts'))
             return new Response(new Uint8Array([82, 73, 70, 70]), { status: 200, headers: { 'Content-Type': 'audio/wav' } });
         if (url.includes('/check')) return jsonResponse(200, checkResults.shift());
+        if (url.endsWith('/api/practice/decks/4/sessions')) return jsonResponse(201, { sessionId: 77, cardCount: 2 });
+        if (url.endsWith('/api/practice/sessions/77/finish')) return jsonResponse(200, finishResult);
+        if (url.includes('/ranking')) return jsonResponse(200, { entries: [], me: null });
         return jsonResponse(200, practiceDeck);
     });
     globalThis.fetch = fetchMock;
@@ -121,7 +135,10 @@ describe('Practice session', () => {
 
         await answer('mersi', 'merci');
         await fireEvent.press(screen.getByTestId('practice-check'));
-        expect(await screen.findByText('The expected answer is merci. This result has been saved to your report.')).toBeTruthy();
+        expect(await screen.findByTestId('expected-answer')).toHaveTextContent(
+            'merci is the expected answer. This result has been saved to your report.',
+        );
+        expect(screen.getByTestId('expected-answer-badge')).toHaveTextContent('merci');
         expect(screen.getByText('Card already scored today')).toBeTruthy();
         expect(screen.getByLabelText('Incorrect')).toBeTruthy();
 
@@ -251,5 +268,160 @@ describe('Practice session', () => {
         const onChange = appState.mock.calls.filter(([type]) => type === 'change').at(-1)![1];
         await act(async () => onChange('active'));
         await waitFor(() => expect(screen.queryByTestId('practice-enable-mic')).toBeNull());
+    });
+
+    it('turns a signed-in full run into a deck score: one session, every answer in it, then the place', async () => {
+        useLocalSearchParams.mockReturnValue({ id: '4', mode: 'all' });
+        await signIn('learner@example.test', 'secret-password');
+        await renderWithProviders(<PracticeScreen />);
+        await screen.findByTestId('practice-prompt');
+        await waitFor(() => expect(calls('/api/practice/decks/4/sessions')).toHaveLength(1));
+        expect(calls('/api/practice/decks/4/sessions')[0][1].method).toBe('POST');
+
+        await answer('au revoir', 'au revoir');
+        await fireEvent.press(screen.getByTestId('practice-check'));
+        await screen.findByTestId('practice-points');
+        expect((await multipartParts(calls('/check')[0][1].body)).sessionId.content).toBe('77');
+        await fireEvent.press(screen.getByTestId('practice-next'));
+
+        await fireEvent.press(await screen.findByTestId('practice-dont-know'));
+        await waitFor(() => expect(calls('/check')).toHaveLength(2));
+        await screen.findByTestId('expected-answer');
+        expect((await multipartParts(calls('/check')[1][1].body)).sessionId.content).toBe('77');
+        await fireEvent.press(screen.getByTestId('practice-next'));
+
+        expect(await screen.findByTestId('session-deck-score')).toHaveTextContent(
+            'Deck score: 14 pts · #2 of 3You took the place of 1 learner. 7 more points takes Léa’s place.',
+        );
+        expect(calls('/api/practice/sessions/77/finish')).toHaveLength(1);
+
+        // "Practice again" is a new run, with its own session.
+        await fireEvent.press(screen.getByTestId('practice-again'));
+        await waitFor(() => expect(calls('/api/practice/decks/4/sessions')).toHaveLength(2));
+    });
+
+    it('keeps other modes and guests out of deck scores', async () => {
+        await signIn('learner@example.test', 'secret-password');
+        await renderWithProviders(<PracticeScreen />);
+        await screen.findByTestId('practice-prompt');
+        await fireEvent.press(screen.getByTestId('practice-dont-know'));
+        await waitFor(() => expect(calls('/check')).toHaveLength(1));
+
+        expect(calls('/sessions')).toHaveLength(0);
+        expect((await multipartParts(calls('/check')[0][1].body)).sessionId).toBeUndefined();
+    });
+
+    it('gives up on a card with "I don\'t know": saved as a miss, the answer shown, no points', async () => {
+        checkResults = [
+            {
+                passed: false,
+                skipped: true,
+                typingPassed: false,
+                speakingPassed: false,
+                typingVerdict: 'wrong',
+                correctAnswer: 'au revoir',
+                points: 0,
+                nextReviewInDays: 0,
+                streak: { current: 3, best: 5, practicedToday: true },
+            },
+        ];
+        practiceDeck = { ...deck, cards: [deck.cards[0]] };
+        await signIn('learner@example.test', 'secret-password');
+        await renderWithProviders(<PracticeScreen />);
+        await screen.findByTestId('practice-prompt');
+
+        // Nothing typed or said is needed to give up.
+        await fireEvent.press(screen.getByTestId('practice-dont-know'));
+        expect(await screen.findByTestId('skipped-answer')).toHaveTextContent(
+            'au revoir is the expected answer. This card comes back in today’s review.',
+        );
+        expect(screen.getByTestId('next-review')).toHaveTextContent('Back in today’s review');
+        expect(screen.queryByTestId('practice-points')).toBeNull();
+        const parts = await multipartParts(calls('/check')[0][1].body);
+        expect(parts.skipped.content).toBe('1');
+        expect(parts.timezone.content).toBe('Europe/Paris');
+        expect(parts.typedAnswer).toBeUndefined();
+
+        await fireEvent.press(screen.getByTestId('practice-next'));
+        expect(await screen.findByTestId('finish-streak')).toHaveTextContent('3-day streak');
+    });
+
+    it('sends every guess of the recogniser, shows the one the server matched, and hints at missing accents', async () => {
+        checkResults = [
+            {
+                passed: true,
+                typingPassed: true,
+                speakingPassed: true,
+                typingVerdict: 'accent',
+                spokenAnswer: 'au revoir',
+                correctAnswer: 'au revoir',
+                closestAnswer: 'à bientôt',
+                points: 14,
+                nextReviewInDays: 3,
+                streak: { current: 1, best: 1, practicedToday: true },
+            },
+        ];
+        practiceDeck = { ...deck, cards: [deck.cards[0]] };
+        await signIn('learner@example.test', 'secret-password');
+        await renderWithProviders(<PracticeScreen />);
+        await screen.findByTestId('practice-prompt');
+        await fireEvent.changeText(screen.getByTestId('practice-typed'), 'a bientot');
+        await fireEvent.press(screen.getByTestId('practice-speak'));
+        await waitFor(() => expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalled());
+        await emitSpeechEvent('result', {
+            isFinal: true,
+            results: [
+                { transcript: 'oh revoir', confidence: 0.6, segments: [] },
+                { transcript: 'au revoir', confidence: 0.4, segments: [] },
+            ],
+        });
+        await emitSpeechEvent('end');
+        await fireEvent.press(screen.getByTestId('practice-check'));
+
+        expect(await screen.findByTestId('accent-reminder')).toHaveTextContent('Correct! Mind the accents: à bientôt');
+        // An accent-only slip shows the hint instead of the "expected answer" banner.
+        expect(screen.queryByTestId('expected-answer')).toBeNull();
+        expect(screen.getByTestId('next-review')).toHaveTextContent('Next review in 3 days');
+        expect(screen.getByTestId('practice-speak')).toHaveTextContent('au revoir');
+        const parts = await multipartParts(calls('/check')[0][1].body);
+        expect(JSON.parse(parts.spokenAlternatives.content)).toEqual(['oh revoir', 'au revoir']);
+    });
+
+    it('holds "Next card" while the expected answer is spoken', async () => {
+        const { createAudioPlayer } = jest.requireMock('expo-audio');
+        const listeners: ((status: object) => void)[] = [];
+        // The prompt finishes at once; the answer plays for 3 seconds and is still playing.
+        createAudioPlayer
+            .mockImplementationOnce(() => ({ addListener: jest.fn(), play: jest.fn(), remove: jest.fn() }))
+            .mockImplementationOnce(() => ({
+                addListener: jest.fn((_event: string, listener: (status: object) => void) => listeners.push(listener)),
+                play: jest.fn(() => listeners.forEach((listener) => listener({ playing: true, duration: 3, currentTime: 0 }))),
+                remove: jest.fn(),
+            }));
+        practiceDeck = { ...deck, cards: [deck.cards[0]] };
+        await signIn('learner@example.test', 'secret-password');
+        await renderWithProviders(<PracticeScreen />);
+        await screen.findByTestId('practice-prompt');
+        await answer('au revoir', 'au revoir');
+        await fireEvent.press(screen.getByTestId('practice-check'));
+
+        expect(await screen.findByTestId('next-card-countdown')).toHaveTextContent('4');
+        expect(screen.getByTestId('practice-next')).toBeDisabled();
+        // The audio ends: the card can be left at once.
+        await act(async () =>
+            listeners.forEach((listener) => listener({ playing: false, duration: 3, currentTime: 3, didJustFinish: true })),
+        );
+        expect(screen.queryByTestId('next-card-countdown')).toBeNull();
+        expect(screen.getByTestId('practice-next')).not.toBeDisabled();
+    });
+
+    it('opens the cards due today', async () => {
+        useLocalSearchParams.mockReturnValue({ id: '4', mode: 'due' });
+        practiceDeck = { ...deck, cards: [] };
+        await signIn('learner@example.test', 'secret-password');
+        await renderWithProviders(<PracticeScreen />);
+
+        expect(await screen.findByText('No cards are due in this deck today. Come back tomorrow, or practise all cards.')).toBeTruthy();
+        expect(calls('/api/practice/decks/4')[0][0]).toMatch(/\?mode=due$/);
     });
 });

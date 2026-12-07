@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
@@ -17,6 +17,9 @@ import { EmptyState } from '@/components/EmptyState';
 import { FormAlert } from '@/components/FormAlert';
 import { PracticeModeSheet } from '@/components/PracticeModeSheet';
 import { RichText } from '@/components/RichText';
+import { CoveragePanel } from '@/features/dashboard/CoveragePanel';
+import { TodayPanel } from '@/features/dashboard/TodayPanel';
+import { useLearning } from '@/features/learning/learning';
 import { useI18n } from '@/i18n/I18nProvider';
 import { colors, fonts, radius } from '@/theme/tokens';
 import { categoryOptions, languageOptions, sortOptions } from '@/utils/filterOptions';
@@ -48,7 +51,16 @@ export default function MyDecksScreen() {
 
 function Dashboard() {
     const { t, locale } = useI18n();
-    const [filters, setFilters] = useState<DeckFilters>(myDecksDefaults);
+    const { activePair } = useLearning();
+    const [filters, setFilters] = useState<DeckFilters>({ ...myDecksDefaults, from: activePair?.from ?? '', to: activePair?.to ?? '' });
+    // A new learned language picked in the header filters the dashboard on it, like the web's App.vue.
+    // (React's "adjust state during render" pattern: no effect, no extra render pass.)
+    const pairId = activePair?.id;
+    const [followedPair, setFollowedPair] = useState(pairId);
+    if (pairId !== followedPair) {
+        setFollowedPair(pairId);
+        setFilters((current) => ({ ...current, from: activePair?.from ?? '', to: activePair?.to ?? '' }));
+    }
     const [modeDeck, setModeDeck] = useState<DeckSummary | null>(null);
     const categories = useQuery({ queryKey: ['categories'], queryFn: fetchCategories });
     const decks = useQuery({
@@ -61,30 +73,43 @@ function Dashboard() {
     const change = (field: string, value: string) => setFilters((current) => ({ ...current, [field]: value }));
     const openDeck = useCallback((deck: DeckSummary) => router.push({ pathname: '/decks/[id]', params: { id: deck.id } }), []);
     const createDeck = () => router.push('/manage/new');
+    const queryClient = useQueryClient();
+    const refresh = () => {
+        void decks.refetch();
+        void queryClient.invalidateQueries({ queryKey: ['today'] });
+        void queryClient.invalidateQueries({ queryKey: ['coverage'] });
+    };
 
     const header = (
         <View style={styles.header}>
             <View style={styles.hero}>
-                <AppText variant="eyebrow">{t('practiceSpace')}</AppText>
-                <RichText source={t('masterToday')} style={styles.title} />
+                {/* One line: long translations shrink to fit (French is ~40% longer). */}
+                <RichText source={t('masterToday')} style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} />
                 <AppText variant="muted">{t('dashboardLead')}</AppText>
                 <View style={styles.heroActions}>
                     <Button
                         title={t('createDeck')}
-                        icon={<PlusIcon color={colors.surface} size={18} />}
+                        size="compact"
+                        icon={<PlusIcon color={colors.surface} size={16} />}
                         onPress={createDeck}
+                        style={styles.heroAction}
                         testID="decks-create"
                     />
                     {/* The web's header "Manage" link (AppHeader.vue) to the learner backoffice. */}
                     <Button
                         title={t('manage')}
                         variant="ghost"
-                        icon={<WrenchScrewdriverIcon color={colors.ink} size={18} />}
+                        size="compact"
+                        icon={<WrenchScrewdriverIcon color={colors.ink} size={16} />}
                         onPress={() => router.push('/manage')}
+                        style={styles.heroAction}
                         testID="decks-manage"
                     />
                 </View>
             </View>
+            {/* DeckDashboard.vue: today's reviews and streak, then the everyday-speech coverage. */}
+            <TodayPanel />
+            <CoveragePanel />
             <View style={styles.sectionHeading}>
                 <AppText style={styles.sectionTitle} accessibilityRole="header">
                     {t('decks')}
@@ -155,9 +180,7 @@ function Dashboard() {
                 contentContainerStyle={styles.page}
                 ItemSeparatorComponent={() => <View style={styles.separator} />}
                 keyboardShouldPersistTaps="handled"
-                refreshControl={
-                    <RefreshControl refreshing={decks.isRefetching} onRefresh={() => void decks.refetch()} tintColor={colors.primary} />
-                }
+                refreshControl={<RefreshControl refreshing={decks.isRefetching} onRefresh={refresh} tintColor={colors.primary} />}
             />
             <PracticeModeSheet
                 deck={modeDeck}
@@ -185,12 +208,13 @@ const styles = StyleSheet.create({
     header: { gap: 14, marginBottom: 18 },
     // .dashboard-hero: a bottom hairline under the heading and the create button.
     hero: { gap: 10, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: colors.line },
-    // .dashboard-hero h1: 36px on phones, line-height 1.08, letter-spacing -.035em.
-    title: { fontFamily: fonts.bold, fontSize: 36, lineHeight: 39, letterSpacing: -1.26, color: colors.ink, marginVertical: 4 },
-    heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+    // .dashboard-hero h1 (36px on the web), one line at 22 on phones; long translations shrink to fit.
+    title: { fontFamily: fonts.heading, fontSize: 22, lineHeight: 28, letterSpacing: -0.8, color: colors.ink, marginVertical: 2 },
+    heroActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+    heroAction: { flex: 1 },
     // .section-heading: "Your decks" on the left, "N available" on the right.
     sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
-    sectionTitle: { fontFamily: fonts.bold, fontSize: 22, color: colors.ink },
+    sectionTitle: { fontFamily: fonts.heading, fontSize: 19, color: colors.ink },
     resultsLabel: { fontFamily: fonts.semibold, color: colors.muted },
     error: { gap: 10 },
     loading: { marginVertical: 24 },

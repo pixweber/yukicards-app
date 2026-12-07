@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { MagnifyingGlassIcon, XMarkIcon } from 'react-native-heroicons/outline';
 
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, minTouchTarget } from '@/theme/tokens';
+import { colors, fonts, maxFontScale, minTouchTarget } from '@/theme/tokens';
 
 // DeckSearchField.vue: the keyword applies on submit (the keyboard's search key), with a clear button.
 export function SearchField({ value, onSubmit }: { value: string; onSubmit: (query: string) => void }) {
@@ -28,6 +28,7 @@ export function SearchField({ value, onSubmit }: { value: string; onSubmit: (que
                 <MagnifyingGlassIcon color={colors.muted} size={20} />
             </Pressable>
             <TextInput
+                maxFontSizeMultiplier={maxFontScale}
                 value={text}
                 onChangeText={setText}
                 onSubmitEditing={() => onSubmit(text.trim())}
@@ -72,5 +73,5 @@ const styles = StyleSheet.create({
     },
     focused: { borderColor: colors.primaryDark, outlineColor: 'rgba(0, 113, 235, 0.25)', outlineWidth: 2, outlineStyle: 'solid' },
     iconButton: { width: minTouchTarget, height: minTouchTarget, alignItems: 'center', justifyContent: 'center' },
-    input: { flex: 1, minHeight: 44, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 16, color: colors.ink },
+    input: { flex: 1, minHeight: 44, paddingVertical: 10, fontFamily: fonts.regular, fontSize: 15, color: colors.ink },
 });

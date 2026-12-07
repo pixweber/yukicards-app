@@ -11,14 +11,28 @@
         },
         "preview": {
             "distribution": "internal",
-            "environment": "preview"
+            "environment": "preview",
+            "env": {
+                "EXPO_PUBLIC_API_URL": "https://www.yukicards.net"
+            },
+            "android": {
+                "buildType": "apk"
+            }
         },
         "production": {
             "autoIncrement": true,
-            "environment": "production"
+            "environment": "production",
+            "env": {
+                "EXPO_PUBLIC_API_URL": "https://www.yukicards.net"
+            }
         }
     },
     "submit": {
-        "production": {}
+        "production": {
+            "android": {
+                "track": "internal",
+                "releaseStatus": "draft"
+            }
+        }
     }
 }

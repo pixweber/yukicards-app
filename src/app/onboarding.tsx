@@ -10,7 +10,7 @@ import { Button } from '@/components/Button';
 import { RichText } from '@/components/RichText';
 import { markOnboardingSeen, type OnboardingSlide, onboardingSlides } from '@/features/onboarding/onboarding';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, radius } from '@/theme/tokens';
+import { colors, fonts, maxFontScale, radius } from '@/theme/tokens';
 
 // Six short slides with a clay illustration each. Opened by Home on first launch, and by Profile → About (?replay=1).
 export default function OnboardingScreen() {
@@ -46,7 +46,9 @@ export default function OnboardingScreen() {
             <View style={styles.top}>
                 {page < last || !offerAccount ? (
                     <Pressable onPress={close} hitSlop={8} style={styles.skip} accessibilityRole="button" testID="onboarding-skip">
-                        <Text style={styles.skipText}>{replay === '1' ? t('close') : t('onboardingSkip')}</Text>
+                        <Text maxFontSizeMultiplier={maxFontScale} style={styles.skipText}>
+                            {replay === '1' ? t('close') : t('onboardingSkip')}
+                        </Text>
                     </Pressable>
                 ) : null}
             </View>
@@ -96,7 +98,9 @@ export default function OnboardingScreen() {
                         />
                         <Button title={t('signIn')} variant="ghost" fullWidth onPress={() => openAuth()} testID="onboarding-sign-in" />
                         <Pressable onPress={close} hitSlop={8} style={styles.guest} accessibilityRole="button" testID="onboarding-guest">
-                            <Text style={styles.guestText}>{t('browseAsGuest')}</Text>
+                            <Text maxFontSizeMultiplier={maxFontScale} style={styles.guestText}>
+                                {t('browseAsGuest')}
+                            </Text>
                         </Pressable>
                     </View>
                 ) : (
@@ -111,7 +115,7 @@ const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.canvas },
     top: { height: 48, flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12 },
     skip: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-    skipText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.primaryDark },
+    skipText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.primaryDark },
     slide: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 14 },
     // The generated backgrounds are close to, not exactly, the canvas: a rounded tile makes the edge intentional.
     tile: {
@@ -122,14 +126,14 @@ const styles = StyleSheet.create({
         borderColor: colors.line,
         backgroundColor: colors.surface,
     },
-    title: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 36, letterSpacing: -1, color: colors.ink, textAlign: 'center' },
+    title: { fontFamily: fonts.heading, fontSize: 24, lineHeight: 29, letterSpacing: -1, color: colors.ink, textAlign: 'center' },
     titleAccent: { color: colors.primary },
-    lead: { fontSize: 18, lineHeight: 26, textAlign: 'center' },
+    lead: { fontSize: 16, lineHeight: 23, textAlign: 'center' },
     bottom: { gap: 20, paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16 },
     dots: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
     dot: { width: 8, height: 8, borderRadius: radius.pill, backgroundColor: colors.track },
     dotActive: { width: 24, backgroundColor: colors.primary },
     actions: { gap: 10 },
     guest: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-    guestText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.primaryDark },
+    guestText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.primaryDark },
 });

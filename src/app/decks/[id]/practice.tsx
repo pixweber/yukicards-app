@@ -16,7 +16,7 @@ import {
     type TextInputInstance,
     View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
     ArrowRightIcon,
     CheckIcon,
@@ -33,24 +33,36 @@ import {
 
 import { errorMessage } from '@/api/errors';
 import { apiImageSource } from '@/api/images';
-import { checkAnswer, fetchPracticeDeck } from '@/api/practice';
-import type { CheckResult, PracticeDeck, PracticeMode } from '@/api/types';
+import { checkAnswer, fetchPracticeDeck, finishDeckSession, skipCard, startDeckSession } from '@/api/practice';
+import type { CheckResult, DeckSessionResult, PracticeDeck, PracticeMode, Streak } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { FormAlert } from '@/components/FormAlert';
 import { ShareButton } from '@/components/ShareButton';
+import { PushPrompt } from '@/features/notifications/PushPrompt';
+import { deckRankingKey } from '@/features/deck/DeckRanking';
 import { SessionComplete } from '@/features/practice/SessionComplete';
-import { emptySessionKey, formatTimer, padCount, shuffle } from '@/features/practice/session';
+import {
+    answerBannerKey,
+    emptySessionKey,
+    formatTimer,
+    nextReviewMessage,
+    padCount,
+    shuffle,
+    splitAroundAnswer,
+} from '@/features/practice/session';
+import { useAnswerLock } from '@/features/practice/useAnswerLock';
 import { useCardTimer } from '@/features/practice/useCardTimer';
 import { useSpeaker } from '@/features/practice/useSpeaker';
 import { useSpeech } from '@/features/practice/useSpeech';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, fontSize, minTouchTarget, shadow } from '@/theme/tokens';
+import { colors, fonts, fontSize, maxFontScale, minTouchTarget, shadow } from '@/theme/tokens';
 import { languageDisplayName, languageFor } from '@/utils/languages';
+import { deviceTimezone } from '@/utils/timezone';
 
 type Card = PracticeDeck['cards'][number];
-const modes: PracticeMode[] = ['all', 'review', 'slow'];
+const modes: PracticeMode[] = ['all', 'due', 'review', 'slow'];
 
 // PracticeSession.vue: type the answer AND say it aloud in the target language, then the server checks both.
 // Guests practise public decks without saving anything (points stay null).
@@ -108,6 +120,9 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
     const [completed, setCompleted] = useState(false);
     const [sessionSeconds, setSessionSeconds] = useState(0);
     const [imageOpen, setImageOpen] = useState(false);
+    const [streak, setStreak] = useState<Streak | null>(null);
+    const answerLock = useAnswerLock();
+    const insets = useSafeAreaInsets();
     // Bumped by "Practice again", so the timer and the prompt restart even on the same card index.
     const [round, setRound] = useState(0);
     const sessionStartedAt = useRef(0);
@@ -120,6 +135,10 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
     const promptTts = !deck.imageOnlyPractice && deck.sourceTtsSupported;
     const submitted = result !== null;
     const speechError = speech.error ? t(speech.error.key, speech.error.params) : '';
+    // After the check, show what the server matched (it may have picked another of the recogniser's guesses).
+    const heard = result?.spokenAnswer || speech.transcript;
+    const bannerKey = result ? answerBannerKey(result, guest) : null;
+    const nextReview = result ? nextReviewMessage(result.nextReviewInDays) : null;
 
     const cardKey = `${round}:${index}`;
     // The clock runs while the learner answers; it freezes once the answer is checked (and on the summary).
@@ -129,6 +148,26 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
         sessionStartedAt.current = Date.now();
     }, [round]);
 
+    // A signed-in learner's full run (mode "all") is a server session: once every card is answered, its points
+    // become their deck score (DeckScores). "Practice again" (a new round) starts another one.
+    const fullRun = !guest && mode === 'all';
+    const deckSession = useRef<Promise<number | null>>(Promise.resolve(null));
+    const [deckScore, setDeckScore] = useState<DeckSessionResult | null>(null);
+    useEffect(() => {
+        deckSession.current = fullRun ? startDeckSession(deck.id).catch(() => null) : Promise.resolve(null);
+    }, [round, fullRun, deck.id]);
+
+    async function finishRun() {
+        const sessionId = await deckSession.current;
+        if (!sessionId) return;
+        try {
+            setDeckScore(await finishDeckSession(sessionId));
+            void queryClient.invalidateQueries({ queryKey: deckRankingKey(deck.id) });
+        } catch {
+            // An answer that failed to save leaves the run incomplete: the deck score stays as it was.
+        }
+    }
+
     // Each new card: read the prompt aloud when the source language has a voice.
     const { speak } = speaker;
     const prompt = card?.prompt;
@@ -137,6 +176,7 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
     }, [cardKey, completed, promptTts, prompt, speak, deck.sourceLanguage]);
 
     function resetAnswer() {
+        answerLock.release();
         setTyped('');
         setResult(null);
         setError('');
@@ -156,32 +196,54 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
         await speech.start(deck.targetLanguage);
     }
 
-    async function check() {
-        if (busy || speech.listening || submitted || !typed.trim() || !speech.transcript.trim()) return;
+    // "I don't know" (skip) gives up on the card: it is saved as a miss and the answer is shown.
+    async function check(skip = false) {
+        if (busy || submitted) return;
+        if (!skip && (speech.listening || !typed.trim() || !speech.transcript.trim())) return;
+        if (skip) speech.cancel();
         const elapsedSeconds = secondsNow();
+        const timezone = deviceTimezone();
         setBusy(true);
         setError('');
         try {
-            const answer = await checkAnswer(card.id, {
-                typedAnswer: typed,
-                spokenAnswer: speech.transcript,
-                elapsedSeconds,
-                recordingUri: speech.recordingUri,
-            });
+            const sessionId = await deckSession.current;
+            const answer = skip
+                ? await skipCard(card.id, elapsedSeconds, timezone, sessionId)
+                : await checkAnswer(card.id, {
+                      typedAnswer: typed,
+                      spokenAnswer: speech.transcript,
+                      spokenAlternatives: speech.alternatives,
+                      elapsedSeconds,
+                      timezone,
+                      recordingUri: speech.recordingUri,
+                      sessionId,
+                  });
             setResult(answer);
+            if (answer.streak) setStreak(answer.streak);
             setStats((current) =>
                 answer.passed ? { ...current, correct: current.correct + 1 } : { ...current, incorrect: current.incorrect + 1 },
             );
             void Haptics.notificationAsync(
                 answer.passed ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
             );
-            if (deck.targetTtsSupported && answer.correctAnswer) void speaker.speak(answer.correctAnswer, deck.targetLanguage, 'answer');
+            if (deck.targetTtsSupported && answer.correctAnswer) {
+                // "Next card" waits while the answer is spoken (useAnswerLock).
+                answerLock.start(answer.correctAnswer);
+                void speaker.speak(answer.correctAnswer, deck.targetLanguage, 'answer', {
+                    onPlaying: answerLock.followAudio,
+                    onEnd: answerLock.release,
+                });
+            }
             // The web emits report-updated: lists, counts and reports change after each saved answer.
             if (!guest) {
                 void queryClient.invalidateQueries({ queryKey: ['myDecks'] });
                 void queryClient.invalidateQueries({ queryKey: ['myDeck'] });
                 void queryClient.invalidateQueries({ queryKey: ['deckReport'] });
                 void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
+                void queryClient.invalidateQueries({ queryKey: ['today'] });
+                void queryClient.invalidateQueries({ queryKey: ['coverage'] });
+                void queryClient.invalidateQueries({ queryKey: ['deckCards'] });
+                void queryClient.invalidateQueries({ queryKey: ['notifications'] });
             }
         } catch (caught) {
             setError(errorMessage(t, caught));
@@ -191,10 +253,12 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
     }
 
     function next() {
+        if (answerLock.locked) return;
         speaker.stop();
         if (isLastCard) {
             setSessionSeconds(Math.max(0, Math.round((Date.now() - sessionStartedAt.current) / 1000)));
             setCompleted(true);
+            void finishRun();
             return;
         }
         resetAnswer();
@@ -208,6 +272,7 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
         setIndex(0);
         setStats({ correct: 0, incorrect: 0 });
         setRound((value) => value + 1);
+        setDeckScore(null);
         setCompleted(false);
     }
 
@@ -224,7 +289,10 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                     incorrect={stats.incorrect}
                     total={cards.length}
                     seconds={sessionSeconds}
+                    streak={streak}
                     guest={guest}
+                    deckScore={deckScore}
+                    afterActions={guest ? null : <PushPrompt />}
                     onPracticeAgain={restart}
                     onChooseAnother={() => router.navigate(guest ? '/explore' : '/decks')}
                     onCreateAccount={() => router.push({ pathname: '/auth', params: { mode: 'register' } })}
@@ -268,10 +336,15 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                     <View style={styles.progressMeta}>
                         <View style={styles.timer} accessible accessibilityLabel={`${t('elapsedTime')} ${formatTimer(elapsed)}`}>
                             <ClockIcon color={colors.primary} size={17} />
-                            <Text style={styles.timerText}>{formatTimer(elapsed)}</Text>
+                            <Text maxFontSizeMultiplier={maxFontScale} style={styles.timerText}>
+                                {formatTimer(elapsed)}
+                            </Text>
                         </View>
-                        <Text style={styles.counter} testID="practice-counter">
-                            {padCount(index + 1)} <Text style={styles.counterTotal}>/ {padCount(cards.length)}</Text>
+                        <Text maxFontSizeMultiplier={maxFontScale} style={styles.counter} testID="practice-counter">
+                            {padCount(index + 1)}{' '}
+                            <Text maxFontSizeMultiplier={maxFontScale} style={styles.counterTotal}>
+                                / {padCount(cards.length)}
+                            </Text>
                         </Text>
                     </View>
                 </View>
@@ -315,7 +388,7 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                             </Pressable>
                         ) : null}
                         {!deck.imageOnlyPractice ? (
-                            <Text style={styles.promptText} testID="practice-prompt">
+                            <Text maxFontSizeMultiplier={maxFontScale} style={styles.promptText} testID="practice-prompt">
                                 {card.prompt}
                             </Text>
                         ) : null}
@@ -326,6 +399,7 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                             <AnswerLabel number={1} text={t('typeAnswer')} />
                             <View>
                                 <TextInput
+                                    maxFontSizeMultiplier={maxFontScale}
                                     ref={typedInput}
                                     value={typed}
                                     onChangeText={setTyped}
@@ -357,9 +431,7 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                                         onPress={() => void enableMic()}
                                         testID="practice-enable-mic">
                                         <ExclamationTriangleIcon color={colors.warning} size={18} />
-                                        <AppText style={styles.enableMicText} maxFontSizeMultiplier={1.4}>
-                                            {t('enableMic')}
-                                        </AppText>
+                                        <AppText style={styles.enableMicText}>{t('enableMic')}</AppText>
                                     </Pressable>
                                 ) : null}
                             </AnswerLabel>
@@ -378,8 +450,8 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                                             <MicrophoneIcon color={colors.primaryDark} size={16} />
                                         )}
                                     </View>
-                                    <AppText style={[styles.speechText, speech.transcript && !speech.listening && styles.speechHeard]}>
-                                        {speech.listening ? t('listening') : speech.transcript || t('tapToSpeak')}
+                                    <AppText style={[styles.speechText, heard && !speech.listening && styles.speechHeard]}>
+                                        {speech.listening ? t('listening') : heard || t('tapToSpeak')}
                                     </AppText>
                                 </Pressable>
                                 {submitted ? (
@@ -396,14 +468,34 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                     {error || speechError ? <FormAlert tone="error" message={error || speechError} /> : null}
 
                     <View style={styles.footer}>
-                        {submitted && !result.passed ? (
-                            <View style={styles.retry}>
-                                <AppText style={styles.retryText}>
-                                    {t(guest ? 'guestExpectedAnswer' : 'expectedAnswerSaved', { answer: result.correctAnswer })}
+                        {submitted && result.passed && result.typingVerdict === 'accent' ? (
+                            <View style={[styles.banner, styles.bannerAccent]} testID="accent-reminder">
+                                <AppText style={styles.bannerAccentText}>
+                                    {t('accentReminder', { answer: result.closestAnswer || result.correctAnswer })}
                                 </AppText>
                             </View>
                         ) : null}
-                        {submitted && typeof result.points === 'number' ? (
+                        {submitted && !result.passed && result.typingVerdict === 'almost' ? (
+                            <View style={[styles.banner, styles.bannerAccent]} testID="almost-hint">
+                                <AppText style={styles.bannerAccentText}>
+                                    {t('almostSpelling', { answer: result.closestAnswer || result.correctAnswer })}
+                                </AppText>
+                            </View>
+                        ) : null}
+                        {submitted && bannerKey ? (
+                            <AnswerBanner
+                                passed={result.passed}
+                                messageKey={bannerKey}
+                                answer={result.correctAnswer}
+                                testID={bannerKey === 'skippedAnswer' ? 'skipped-answer' : 'expected-answer'}
+                            />
+                        ) : null}
+                        {nextReview ? (
+                            <AppText variant="small" style={styles.nextReview} testID="next-review">
+                                {t(nextReview.key, nextReview.params)}
+                            </AppText>
+                        ) : null}
+                        {submitted && !result.skipped && typeof result.points === 'number' ? (
                             <View style={[styles.points, result.points > 0 && styles.pointsEarned]} testID="practice-points">
                                 <TrophyIcon color={result.points > 0 ? colors.warningDark : colors.muted} size={16} />
                                 <AppText style={[styles.pointsText, result.points > 0 && styles.pointsTextEarned]}>
@@ -413,24 +505,6 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                                 </AppText>
                             </View>
                         ) : null}
-                        {!submitted ? (
-                            <Button
-                                title={busy ? t('checking') : t('checkAnswers')}
-                                loading={busy}
-                                disabled={busy || speech.listening || !typed.trim() || !speech.transcript.trim()}
-                                fullWidth
-                                onPress={() => void check()}
-                                testID="practice-check"
-                            />
-                        ) : (
-                            <Button
-                                title={isLastCard ? t('finishSession') : t('nextCard')}
-                                icon={!isLastCard ? <ArrowRightIcon color={colors.surface} size={18} /> : undefined}
-                                fullWidth
-                                onPress={next}
-                                testID="practice-next"
-                            />
-                        )}
                     </View>
                 </View>
 
@@ -446,6 +520,53 @@ function Session({ data, guest, mode }: { data: PracticeDeck; guest: boolean; mo
                     </View>
                 ) : null}
             </ScrollView>
+            {/* The actions stay at the bottom of the screen (above the keyboard), so "Check" and "Next card"
+                never scroll out of reach when the result banners make the card tall. */}
+            <View style={[styles.actionBar, { paddingBottom: 12 + insets.bottom }]} testID="practice-action-bar">
+                {!submitted ? (
+                    <View style={styles.actions}>
+                        <Button
+                            title={t('dontKnow')}
+                            variant="ghost"
+                            disabled={busy}
+                            onPress={() => void check(true)}
+                            accessibilityHint={t('dontKnowHint')}
+                            style={styles.actionButton}
+                            testID="practice-dont-know"
+                        />
+                        <Button
+                            title={busy ? t('checking') : t('checkAnswers')}
+                            loading={busy}
+                            disabled={busy || speech.listening || !typed.trim() || !speech.transcript.trim()}
+                            onPress={() => void check()}
+                            style={styles.actionButton}
+                            testID="practice-check"
+                        />
+                    </View>
+                ) : (
+                    <View>
+                        <Button
+                            title={isLastCard ? t('finishSession') : t('nextCard')}
+                            icon={!isLastCard ? <ArrowRightIcon color={colors.surface} size={18} /> : undefined}
+                            fullWidth
+                            disabled={answerLock.locked}
+                            onPress={next}
+                            testID="practice-next"
+                        />
+                        {answerLock.locked ? (
+                            <View style={styles.countdown} pointerEvents="none" testID="next-card-countdown">
+                                <Text maxFontSizeMultiplier={maxFontScale} style={styles.countdownText}>
+                                    {answerLock.secondsLeft}
+                                </Text>
+                            </View>
+                        ) : (
+                            <Text maxFontSizeMultiplier={maxFontScale} style={styles.srOnly} accessibilityLiveRegion="polite">
+                                {t('nextCardReady')}
+                            </Text>
+                        )}
+                    </View>
+                )}
+            </View>
 
             {card.imageUrl ? (
                 <Modal visible={imageOpen} animationType="fade" onRequestClose={() => setImageOpen(false)} transparent>
@@ -474,10 +595,32 @@ function AnswerLabel({ number, text, children }: { number: number; text: string;
     return (
         <View style={styles.answerLabel}>
             <View style={styles.answerNumber}>
-                <Text style={styles.answerNumberText}>{number}</Text>
+                <Text maxFontSizeMultiplier={maxFontScale} style={styles.answerNumberText}>
+                    {number}
+                </Text>
             </View>
             <AppText style={styles.answerLabelText}>{text}</AppText>
             {children}
+        </View>
+    );
+}
+
+/** .result-banner with the expected answer in a badge: green after a pass, orange otherwise. */
+function AnswerBanner({ passed, messageKey, answer, testID }: { passed: boolean; messageKey: string; answer: string; testID: string }) {
+    const { t } = useI18n();
+    const [before, after] = splitAroundAnswer((params) => t(messageKey, params));
+    return (
+        <View style={[styles.banner, passed ? styles.bannerPass : styles.bannerRetry]} testID={testID}>
+            <AppText style={[styles.bannerText, { color: passed ? colors.success : colors.danger }]}>
+                {before}
+                <Text
+                    maxFontSizeMultiplier={maxFontScale}
+                    style={[styles.answerBadge, passed ? styles.answerBadgeGood : styles.answerBadgeBad]}
+                    testID="expected-answer-badge">
+                    {` ${answer} `}
+                </Text>
+                {after}
+            </AppText>
         </View>
     );
 }
@@ -498,7 +641,7 @@ const styles = StyleSheet.create({
     loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.learningCanvas },
     errorPage: { flex: 1, gap: 16, padding: 20, backgroundColor: colors.learningCanvas },
     screen: { flex: 1, backgroundColor: colors.learningCanvas },
-    page: { gap: 12, padding: 16, paddingBottom: 40 },
+    page: { gap: 12, padding: 16, paddingBottom: 24 },
     header: { alignItems: 'center', gap: 4 },
     // .eyebrow.practice-languages: flags and names, primary-dark, extra-bold.
     languages: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
@@ -509,14 +652,14 @@ const styles = StyleSheet.create({
         color: colors.primaryDark,
         textTransform: 'uppercase',
     },
-    deckTitle: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 30, color: colors.ink, textAlign: 'center' },
+    deckTitle: { fontFamily: fonts.heading, fontSize: 20, lineHeight: 25, color: colors.ink, textAlign: 'center' },
     track: { height: 10, backgroundColor: colors.track },
     trackValue: { height: '100%', backgroundColor: colors.primary },
     progressMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
     timer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    timerText: { fontFamily: fonts.bold, fontSize: 16, color: colors.muted, fontVariant: ['tabular-nums'] },
-    counter: { fontFamily: fonts.extrabold, fontSize: 23, color: colors.ink },
-    counterTotal: { fontSize: 16, color: colors.muted },
+    timerText: { fontFamily: fonts.bold, fontSize: 15, color: colors.muted, fontVariant: ['tabular-nums'] },
+    counter: { fontFamily: fonts.extrabold, fontSize: 20, color: colors.ink },
+    counterTotal: { fontSize: 15, color: colors.muted },
     // .practice-card: white, radius 22, the long soft shadow.
     card: { padding: 18, borderWidth: 1, borderColor: colors.line, borderRadius: 22, backgroundColor: colors.surface, ...shadow },
     prompt: { alignItems: 'center', gap: 8, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.line },
@@ -548,14 +691,14 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 1 },
     },
     // .prompt-block h2: large and light.
-    promptText: { fontFamily: fonts.regular, fontSize: 34, lineHeight: 42, color: colors.ink, textAlign: 'center' },
+    promptText: { fontFamily: fonts.regular, fontSize: 28, lineHeight: 35, color: colors.ink, textAlign: 'center' },
     answers: { gap: 16, paddingTop: 16 },
     answer: { gap: 6 },
     answerLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     // .answer-label i: an ink disc with the step number.
     answerNumber: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.ink },
     answerNumberText: { fontFamily: fonts.bold, fontSize: fontSize.xs, color: colors.surface },
-    answerLabelText: { flex: 1, fontFamily: fonts.extrabold, fontSize: 16 },
+    answerLabelText: { flex: 1, fontFamily: fonts.extrabold, fontSize: 15 },
     // "Enable mic": a quiet warning link at the end of the "Say it aloud" label. It keeps the label row's height;
     // hitSlop stretches the touch target to 44 pt.
     enableMic: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -570,7 +713,7 @@ const styles = StyleSheet.create({
         borderRadius: 9,
         backgroundColor: colors.surface,
         fontFamily: fonts.regular,
-        fontSize: 18,
+        fontSize: 16,
         color: colors.ink,
     },
     inputDone: { color: colors.ink, backgroundColor: colors.learningCanvas },
@@ -598,19 +741,53 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primarySoft,
     },
     speechText: { flex: 1, color: colors.muted },
-    speechHeard: { color: colors.ink, fontSize: 18 },
+    speechHeard: { color: colors.ink, fontSize: 16 },
     resultMark: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
     footer: { gap: 10, marginTop: 18 },
-    // .result-banner.retry: the expected answer in a danger-tinted box.
-    retry: {
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        borderWidth: 1,
-        borderColor: colors.dangerLine,
-        borderRadius: 9,
-        backgroundColor: colors.dangerSoft,
+    // .result-banner: retry (danger tint), expected-pass (success tint), accent/almost hints (warning tint).
+    banner: { paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderRadius: 9 },
+    bannerRetry: { borderColor: colors.dangerLine, backgroundColor: colors.dangerSoft },
+    bannerPass: { borderColor: colors.successLine, backgroundColor: colors.successSoft },
+    bannerAccent: { borderColor: colors.warningLine, backgroundColor: colors.warningSoft },
+    bannerAccentText: { color: colors.warningDark, textAlign: 'center', fontFamily: fonts.medium },
+    bannerText: { textAlign: 'center', fontFamily: fonts.regular, lineHeight: 22 },
+    // .answer-badge: the answer as a bold pill (good: green, bad: orange).
+    answerBadge: { fontFamily: fonts.bold, borderRadius: 999 },
+    answerBadgeGood: { backgroundColor: '#c8edd9', color: colors.success },
+    answerBadgeBad: { backgroundColor: colors.warningSoft, color: colors.warningDark },
+    nextReview: { textAlign: 'center' },
+    // Sticky bottom bar: surface with a top hairline, like a native toolbar.
+    actionBar: {
+        paddingTop: 12,
+        paddingHorizontal: 16,
+        borderTopWidth: 1,
+        borderTopColor: colors.line,
+        backgroundColor: colors.surface,
     },
-    retryText: { color: colors.danger, textAlign: 'center' },
+    actions: { flexDirection: 'row', gap: 10 },
+    actionButton: { flex: 1 },
+    // .practice-next-countdown: the seconds left at the right edge of the locked "Next card".
+    countdown: {
+        position: 'absolute',
+        right: 14,
+        top: 0,
+        bottom: 0,
+        justifyContent: 'center',
+    },
+    countdownText: {
+        minWidth: 28,
+        paddingHorizontal: 6,
+        paddingVertical: 3,
+        borderRadius: 999,
+        overflow: 'hidden',
+        backgroundColor: 'rgba(255, 255, 255, 0.22)',
+        color: colors.surface,
+        fontFamily: fonts.semibold,
+        fontSize: fontSize.sm,
+        textAlign: 'center',
+        fontVariant: ['tabular-nums'],
+    },
+    srOnly: { position: 'absolute', width: 1, height: 1, opacity: 0 },
     // .practice-points: a small pill, warning-tinted when points were earned.
     points: {
         flexDirection: 'row',

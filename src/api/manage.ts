@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 
 import { request, requestRaw } from './client';
-import type { CardForm, CoverDraft, CoverGeneratorStatus, DeckSettings, DeckSummary, ManagedDeck } from './types';
+import type { CardForm, CoverDraft, CoverGeneratorStatus, DeckSettings, DeckSummary, FamilyDeck, FamilyMember, ManagedDeck } from './types';
 
 // The learner backoffice API (Backoffice.vue, DeckEditor.vue, FeatureImage*.vue): owner-checked on the server.
 // Files go up as expo-file-system Files (see AGENTS.md §4: expo/fetch cannot send { uri } parts).
@@ -114,4 +114,29 @@ export async function saveCard(
 
 export function deleteCard(deckId: number, cardId: number): Promise<void> {
     return request<void>(`/api/decks/${deckId}/cards/${cardId}`, { method: 'DELETE' });
+}
+
+/** GET /api/decks/{id}/family: the deck's language versions (empty while it stands alone). */
+export async function fetchDeckFamily(deckId: number): Promise<FamilyMember[]> {
+    return (await request<{ decks: FamilyMember[] }>(`/api/decks/${deckId}/family`)).decks;
+}
+
+/** GET /api/decks/{id}/family/candidates?q=: decks the learner may link as another language of this topic. */
+export async function fetchFamilyCandidates(deckId: number, search: string): Promise<FamilyDeck[]> {
+    const query = search.trim() ? `?q=${encodeURIComponent(search.trim())}` : '';
+    return (await request<{ decks: FamilyDeck[] }>(`/api/decks/${deckId}/family/candidates${query}`)).decks;
+}
+
+export async function linkFamilyDeck(deckId: number, otherId: number): Promise<FamilyMember[]> {
+    return (await request<{ decks: FamilyMember[] }>(`/api/decks/${deckId}/family`, { method: 'POST', body: { deckId: otherId } })).decks;
+}
+
+/** DELETE /api/decks/{id}/family: takes that deck out of its family (the web calls it on the sibling itself). */
+export async function unlinkFamilyDeck(deckId: number): Promise<void> {
+    await request(`/api/decks/${deckId}/family`, { method: 'DELETE' });
+}
+
+/** POST /api/decks/{id}/review: a person checked the AI-written cards, so the deck stops being "Beta". */
+export async function markDeckReviewed(deckId: number): Promise<void> {
+    await request(`/api/decks/${deckId}/review`, { method: 'POST' });
 }

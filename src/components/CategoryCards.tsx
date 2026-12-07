@@ -22,7 +22,7 @@ export function CategoryCards() {
 
     return (
         <View style={styles.section} testID="home-categories">
-            <SectionHeader title={t('categoryCardsEyebrow')} />
+            <SectionHeader title={t('homeCategories')} />
             {categories.isPending ? (
                 <ActivityIndicator color={colors.primary} style={styles.loading} />
             ) : categories.isError ? (
@@ -69,15 +69,15 @@ function CategoryCard({ category }: { category: Category }) {
 }
 
 const styles = StyleSheet.create({
-    section: { gap: 8 },
+    section: { gap: 4 },
     loading: { marginVertical: 24 },
-    list: { gap: 12, paddingHorizontal: 20, paddingVertical: 4 },
+    list: { gap: 12, paddingHorizontal: 20, paddingVertical: 2 },
     card: { width: 168, overflow: 'hidden', borderWidth: 1, borderColor: colors.line, borderRadius: 18, backgroundColor: colors.surface },
     cardPressed: { borderColor: colors.primary },
     // The category images are 2:1 banners.
     image: { aspectRatio: 2, backgroundColor: colors.canvas },
     text: { gap: 2, paddingHorizontal: 12, paddingVertical: 10 },
-    name: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 21, color: colors.ink },
+    name: { fontFamily: fonts.heading, fontSize: 15, lineHeight: 20, color: colors.ink },
     count: { fontFamily: fonts.medium, fontSize: 13.6, color: colors.muted },
     errorBox: {
         marginHorizontal: 20,

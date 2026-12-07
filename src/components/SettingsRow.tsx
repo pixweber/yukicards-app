@@ -34,7 +34,7 @@ export function SettingsRow({ label, icon: Icon, onPress, tone = 'default', trai
 }
 
 const styles = StyleSheet.create({
-    row: { minHeight: minTouchTarget + 8, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 12 },
+    row: { minHeight: minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
     selected: { backgroundColor: colors.primarySoft },
     pressed: { backgroundColor: colors.canvas },
     label: { flex: 1, fontFamily: fonts.semibold },

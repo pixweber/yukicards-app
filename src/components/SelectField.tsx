@@ -45,7 +45,8 @@ export function SelectField({ label, value, options, onChange, testID, variant =
                 testID={testID}>
                 {pill ? icon : null}
                 <AppText style={[styles.value, pill && styles.pillValue]} numberOfLines={1}>
-                    {selected?.label}
+                    {selected?.flag ? `${selected.flag} ` : ''}
+                    {selected?.selectedLabel ?? selected?.label}
                 </AppText>
                 <ChevronDownIcon color={pill ? colors.muted : colors.ink} size={pill ? 14 : 16} />
             </Pressable>
@@ -81,7 +82,10 @@ export function SelectField({ label, value, options, onChange, testID, variant =
                                         if (!isSelected) onChange(item.value);
                                     }}
                                     testID={testID ? `${testID}-option-${item.value || 'all'}` : undefined}>
-                                    <AppText style={[styles.optionText, isSelected && styles.optionTextSelected]}>{item.label}</AppText>
+                                    <AppText style={[styles.optionText, isSelected && styles.optionTextSelected]}>
+                                        {item.flag ? `${item.flag} ` : ''}
+                                        {item.label}
+                                    </AppText>
                                     {isSelected ? <CheckIcon color={colors.primaryDark} size={20} /> : null}
                                 </Pressable>
                             );
@@ -95,7 +99,7 @@ export function SelectField({ label, value, options, onChange, testID, variant =
 
 const styles = StyleSheet.create({
     field: { gap: 6 },
-    label: { fontSize: 15 },
+    label: { fontSize: 14 },
     control: {
         minHeight: minTouchTarget,
         flexDirection: 'row',
@@ -112,7 +116,7 @@ const styles = StyleSheet.create({
     pillField: { flexGrow: 1, flexBasis: 140 },
     // .leaderboard-select select: 48 px, line border, pill radius, bold small text.
     pill: { minHeight: 48, paddingHorizontal: 16, borderColor: colors.line, borderRadius: 999 },
-    pillValue: { fontFamily: fonts.bold, fontSize: fontSize.sm },
+    pillValue: { fontFamily: fonts.semibold, fontSize: fontSize.sm },
     sheet: { flex: 1, backgroundColor: colors.surface },
     sheetHeader: {
         flexDirection: 'row',
@@ -136,5 +140,5 @@ const styles = StyleSheet.create({
     optionSelected: { backgroundColor: colors.primarySoft },
     optionPressed: { backgroundColor: colors.canvas },
     optionText: { flex: 1 },
-    optionTextSelected: { fontFamily: fonts.bold, color: colors.primaryDark },
+    optionTextSelected: { fontFamily: fonts.semibold, color: colors.primaryDark },
 });

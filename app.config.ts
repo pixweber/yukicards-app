@@ -14,6 +14,13 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * Sign in with Apple needs no ID (app.json: ios.usesAppleSignIn).
  */
 export default ({ config }: ConfigContext): ExpoConfig => {
+    // eas.json gives preview and production builds https://www.yukicards.net. A store build that kept the
+    // local http URL from .env.local could not reach any server, so fail the build instead.
+    const profile = process.env.EAS_BUILD_PROFILE;
+    if ((profile === 'production' || profile === 'preview') && !process.env.EXPO_PUBLIC_API_URL?.startsWith('https://')) {
+        throw new Error(`EXPO_PUBLIC_API_URL must be an https URL for the ${profile} build (see eas.json).`);
+    }
+
     const host = appLinkHost(process.env.EXPO_PUBLIC_API_URL);
     const base = config as ExpoConfig;
 

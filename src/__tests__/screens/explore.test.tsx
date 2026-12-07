@@ -44,9 +44,17 @@ describe('Decks tab', () => {
 
     beforeEach(() => {
         decks = [deck({}), deck({ id: 6, title: 'French clothes', cardCount: 0, category: null, attemptCount: 0, accuracy: null })];
-        fetchMock = jest.fn(async (url: string) =>
-            String(url).includes('/api/categories') ? jsonResponse(200, { categories }) : jsonResponse(200, { decks }),
-        );
+        // The catalogue is paginated (?page=&perPage=, PublicDeckApiController): 20 decks a page.
+        fetchMock = jest.fn(async (url: string) => {
+            if (String(url).includes('/api/categories')) return jsonResponse(200, { categories });
+            const page = Number(/[?&]page=(\d+)/.exec(String(url))?.[1] ?? 1);
+            const perPage = Number(/[?&]perPage=(\d+)/.exec(String(url))?.[1] ?? 20);
+            const slice = decks.slice((page - 1) * perPage, page * perPage);
+            return jsonResponse(200, {
+                decks: slice,
+                pagination: { page, perPage, total: decks.length, totalPages: Math.max(1, Math.ceil(decks.length / perPage)) },
+            });
+        });
         globalThis.fetch = fetchMock;
         (router.push as jest.Mock).mockClear();
     });
@@ -62,7 +70,8 @@ describe('Decks tab', () => {
         expect(within(card).getByText('1m 15s')).toBeTruthy();
         expect(within(card).getByText('2 practiced')).toBeTruthy();
         expect(await within(card).findByText('Travel')).toBeTruthy();
-        expect(deckRequests()[0]).toMatch(/\/api\/public\/decks\?sort=popular$/);
+        expect(deckRequests()[0]).toMatch(/\/api\/public\/decks\?sort=popular&page=1&perPage=20$/);
+        expect(screen.getByTestId('explore-results-count')).toHaveTextContent('2 results');
     });
 
     it('opens practice from a deck, and disables practice for an empty deck', async () => {
@@ -123,5 +132,20 @@ describe('Decks tab', () => {
         await fireEvent(screen.getByTestId('deck-search'), 'submitEditing');
 
         expect(await screen.findByText('No decks match “zzz”.')).toBeTruthy();
+    });
+
+    it('loads the next page when the list reaches its end', async () => {
+        decks = Array.from({ length: 23 }, (_, index) => deck({ id: 100 + index, title: `Deck ${index + 1}` }));
+        await renderWithProviders(<ExploreScreen />);
+        await screen.findByTestId('deck-card-100');
+        expect(screen.getByTestId('explore-results-count')).toHaveTextContent('23 results');
+        expect(deckRequests()).toHaveLength(1);
+
+        await fireEvent(screen.getByTestId('explore-list'), 'endReached');
+
+        await waitFor(() => expect(deckRequests().at(-1)).toContain('page=2'));
+        // The last page: no third request.
+        await fireEvent(screen.getByTestId('explore-list'), 'endReached');
+        expect(deckRequests().filter((url) => url.includes('page=3'))).toEqual([]);
     });
 });

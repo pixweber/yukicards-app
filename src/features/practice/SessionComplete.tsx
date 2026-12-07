@@ -1,14 +1,15 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowPathIcon, CheckIcon, ClockIcon } from 'react-native-heroicons/outline';
+import type { ReactNode } from 'react';
+import { ArrowPathIcon, CheckIcon, ClockIcon, FireIcon } from 'react-native-heroicons/outline';
 import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, fontSize, shadow } from '@/theme/tokens';
+import { colors, fonts, fontSize, maxFontScale, shadow } from '@/theme/tokens';
 import { formatDuration } from '@/utils/format';
 
-import { finishHeadlineKey, scorePercent } from './session';
+import { deckScoreLines, finishHeadlineKey, scorePercent, type DeckScoreSummary } from './session';
 import { SessionSharePanel } from './SessionSharePanel';
 
 type Props = {
@@ -21,7 +22,13 @@ type Props = {
     incorrect: number;
     total: number;
     seconds: number;
+    /** The daily streak after the last answer (signed-in learners). */
+    streak?: { current: number } | null;
     guest: boolean;
+    /** The run's deck score and place (full runs of signed-in learners), once the server answered. */
+    deckScore?: DeckScoreSummary | null;
+    /** Under the actions, before the share panel: the reminders offer (PushPrompt.vue). */
+    afterActions?: ReactNode;
     onPracticeAgain: () => void;
     onChooseAnother: () => void;
     onCreateAccount: () => void;
@@ -38,11 +45,15 @@ export function SessionComplete({
     incorrect,
     total,
     seconds,
+    streak,
     guest,
+    deckScore,
+    afterActions,
     ...actions
 }: Props) {
     const { t } = useI18n();
     const percent = scorePercent(correct, total);
+    const deckScoreText = deckScore ? deckScoreLines(t, deckScore) : null;
 
     return (
         <ScrollView contentContainerStyle={styles.page}>
@@ -77,6 +88,15 @@ export function SessionComplete({
                             color={colors.primaryDark}
                             text={t('finishTime', { time: formatDuration(seconds) })}
                         />
+                        {streak && streak.current > 0 ? (
+                            <Stat
+                                Icon={FireIcon}
+                                tint={colors.warningSoft}
+                                color={colors.warningDark}
+                                text={streak.current === 1 ? t('finishStreakOne') : t('finishStreak', { count: streak.current })}
+                                testID="finish-streak"
+                            />
+                        ) : null}
                     </View>
                 </View>
 
@@ -84,6 +104,16 @@ export function SessionComplete({
                     {t(guest ? 'guestSessionSummary' : 'sessionCompleteSummary', { correct, incorrect, total })}
                 </AppText>
                 {guest ? <AppText style={[styles.center, styles.guestCta]}>{t('guestSaveProgressCta')}</AppText> : null}
+                {deckScoreText ? (
+                    <View style={styles.deckScore} testID="session-deck-score">
+                        <AppText style={[styles.center, styles.deckScoreMain]}>{deckScoreText.main}</AppText>
+                        {deckScoreText.detail ? (
+                            <AppText variant="muted" style={styles.center}>
+                                {deckScoreText.detail}
+                            </AppText>
+                        ) : null}
+                    </View>
+                ) : null}
 
                 <View style={styles.actions}>
                     {guest ? (
@@ -99,6 +129,7 @@ export function SessionComplete({
                     />
                     {!guest ? <Button title={t('chooseAnotherDeck')} variant="ghost" fullWidth onPress={actions.onChooseAnother} /> : null}
                 </View>
+                {afterActions}
                 {shareDeck ? <SessionSharePanel deck={shareDeck} correct={correct} total={total} /> : null}
             </View>
         </ScrollView>
@@ -126,19 +157,23 @@ function ScoreRing({ correct, total, percent, label }: { correct: number; total:
                 />
             </Svg>
             <View style={styles.ringLabel}>
-                <Text style={styles.ringScore}>
+                <Text maxFontSizeMultiplier={maxFontScale} style={styles.ringScore}>
                     {correct}
-                    <Text style={styles.ringTotal}>/{total}</Text>
+                    <Text maxFontSizeMultiplier={maxFontScale} style={styles.ringTotal}>
+                        /{total}
+                    </Text>
                 </Text>
-                <Text style={styles.ringPercent}>{percent}%</Text>
+                <Text maxFontSizeMultiplier={maxFontScale} style={styles.ringPercent}>
+                    {percent}%
+                </Text>
             </View>
         </View>
     );
 }
 
-function Stat({ Icon, tint, color, text }: { Icon: typeof CheckIcon; tint: string; color: string; text: string }) {
+function Stat({ Icon, tint, color, text, testID }: { Icon: typeof CheckIcon; tint: string; color: string; text: string; testID?: string }) {
     return (
-        <View style={styles.stat}>
+        <View style={styles.stat} testID={testID}>
             <View style={[styles.statIcon, { backgroundColor: tint }]}>
                 <Icon color={color} size={18} />
             </View>
@@ -199,14 +234,16 @@ const styles = StyleSheet.create({
     },
     illustration: { alignSelf: 'center', marginBottom: 6 },
     center: { textAlign: 'center' },
-    headline: { fontFamily: fonts.bold, fontSize: 34, lineHeight: 40, letterSpacing: -1.5, color: colors.ink, textAlign: 'center' },
+    deckScore: { marginTop: 12, gap: 2 },
+    deckScoreMain: { fontFamily: fonts.semibold, color: colors.ink },
+    headline: { fontFamily: fonts.heading, fontSize: 28, lineHeight: 33, letterSpacing: -1.5, color: colors.ink, textAlign: 'center' },
     deckTitle: { marginBottom: 16, fontFamily: fonts.semibold, color: colors.muted, textAlign: 'center' },
     score: { alignItems: 'center', gap: 22, marginBottom: 18 },
     ring: { width: 132, height: 132 },
     ringSvg: { transform: [{ rotate: '-90deg' }] },
     ringLabel: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-    ringScore: { fontFamily: fonts.bold, fontSize: 34, letterSpacing: -1, color: colors.ink },
-    ringTotal: { fontFamily: fonts.bold, fontSize: 18, letterSpacing: 0, color: colors.muted },
+    ringScore: { fontFamily: fonts.bold, fontSize: 28, letterSpacing: -1, color: colors.ink },
+    ringTotal: { fontFamily: fonts.bold, fontSize: 16, letterSpacing: 0, color: colors.muted },
     ringPercent: { fontFamily: fonts.extrabold, fontSize: fontSize.xs, color: colors.success },
     stats: { alignSelf: 'stretch', gap: 9 },
     // .complete-stats li: pill rows with a tinted round icon.

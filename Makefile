@@ -10,8 +10,11 @@ ANDROID_ENV := JAVA_HOME="$(JAVA_HOME)" ANDROID_HOME="$(ANDROID_HOME)" PATH="$(J
 API_PORT ?= 8001
 # Metro dev server port, unique to this project so it never clashes with other apps on this machine (8081 and 8082 are taken).
 METRO_PORT ?= 8291
+# Production web app and API. eas.json gives the same URL to preview and production builds.
+PROD_URL := https://www.yukicards.net
+EAS := $(NVM) npx --yes eas-cli
 
-.PHONY: help install env sync-i18n start android android-rebuild android-release devices adb-reverse open-link screenshot signing-report check typecheck lint test format format-check doctor clean-native
+.PHONY: help install env sync-i18n start android android-rebuild android-release devices adb-reverse open-link screenshot signing-report check typecheck lint test format format-check doctor clean-native android-prod icons eas-env build-preview build-android build-ios submit-android submit-ios
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*##"}; /^[a-zA-Z0-9_.-]+:.*##/ {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -37,6 +40,36 @@ android-rebuild: ## After adding a native module or changing app.json plugins: r
 
 android-release: adb-reverse ## Build and install a release build on the connected Android device (no Metro)
 	$(NVM) $(ANDROID_ENV) npx expo run:android --variant release
+
+android-prod: ## Build and install a release build on the USB phone that talks to the production API (www.yukicards.net)
+	$(NVM) $(ANDROID_ENV) EXPO_PUBLIC_API_URL=$(PROD_URL) npx expo run:android --variant release
+
+icons: ## Redraw the app, adaptive, splash and notification icons from the brand mark (scripts/make-icons.py)
+	python3 -I scripts/make-icons.py
+
+eas-env: ## Copy the public social sign-in IDs from .env.local to the EAS preview and production environments
+	@for name in EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID EXPO_PUBLIC_FACEBOOK_APP_ID EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN; do \
+		value=$$(grep -E "^$$name=" .env.local | cut -d= -f2-); \
+		if [ -z "$$value" ]; then echo "skip $$name (empty)"; continue; fi; \
+		for envname in preview production; do \
+			$(EAS) env:create --environment $$envname --name $$name --value "$$value" --visibility plaintext --force --non-interactive || exit 1; \
+		done; \
+	done
+
+build-preview: ## EAS: installable Android APK against the production API, to try on phones before the store
+	$(EAS) build --platform android --profile preview
+
+build-android: ## EAS: signed Play Store bundle (.aab) against the production API
+	$(EAS) build --platform android --profile production
+
+build-ios: ## EAS: signed App Store build against the production API (needs the Apple Developer account)
+	$(EAS) build --platform ios --profile production
+
+submit-android: ## EAS: send the latest Android production build to Play's internal testing track (draft)
+	$(EAS) submit --platform android --profile production --latest
+
+submit-ios: ## EAS: send the latest iOS production build to App Store Connect / TestFlight
+	$(EAS) submit --platform ios --profile production --latest
 
 devices: ## List connected Android devices
 	$(ANDROID_HOME)/platform-tools/adb devices -l

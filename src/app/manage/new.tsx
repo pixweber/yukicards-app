@@ -10,7 +10,7 @@ import { fetchCategories } from '@/api/public';
 import { AppText } from '@/components/AppText';
 import { FormAlert } from '@/components/FormAlert';
 import { blankDeck, DeckSettingsForm } from '@/features/manage/DeckSettingsForm';
-import { setFlash } from '@/features/manage/flash';
+import { postFlash } from '@/features/manage/flash';
 import { ManageIntro } from '@/features/manage/ManageParts';
 import { invalidateDecks } from '@/features/manage/queries';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -26,7 +26,7 @@ export default function NewDeckScreen() {
         mutationFn: createDeck,
         onSuccess: (deck) => {
             invalidateDecks(queryClient);
-            setFlash({ target: deck.id, tone: 'success', key: 'deckCreated' });
+            postFlash({ target: deck.id, tone: 'success', key: 'deckCreated' }, t);
             router.replace({ pathname: '/manage/[id]', params: { id: String(deck.id), tab: 'flashcards' } });
         },
     });

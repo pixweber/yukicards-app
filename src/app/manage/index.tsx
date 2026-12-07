@@ -14,7 +14,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { FormAlert } from '@/components/FormAlert';
-import { clearFlash, setFlash, useFlash } from '@/features/manage/flash';
+import { clearFlash, postFlash, useFlash } from '@/features/manage/flash';
 import { DeckThumbnail, ManageIntro, Panel, VisibilityBadge } from '@/features/manage/ManageParts';
 import { confirmDelete, invalidateDecks } from '@/features/manage/queries';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -38,9 +38,9 @@ export default function ManageDecksScreen() {
         onMutate: () => clearFlash(),
         onSuccess: (_, deck) => {
             invalidateDecks(queryClient, deck.id);
-            setFlash({ target: 'list', tone: 'success', key: 'deckDeleted' });
+            postFlash({ target: 'list', tone: 'success', key: 'deckDeleted' }, t);
         },
-        onError: (error) => setFlash({ target: 'list', tone: 'error', key: errorMessage(t, error) }),
+        onError: (error) => postFlash({ target: 'list', tone: 'error', key: errorMessage(t, error) }, t),
     });
     const busy = importing || removal.isPending;
 
@@ -57,10 +57,10 @@ export default function ManageDecksScreen() {
         try {
             const deck = await importDeck({ uri: file.uri, name: file.name });
             invalidateDecks(queryClient);
-            setFlash({ target: deck.id, tone: 'success', key: 'deckImported', params: { count: deck.cardCount } });
+            postFlash({ target: deck.id, tone: 'success', key: 'deckImported', params: { count: deck.cardCount } }, t);
             router.push({ pathname: '/manage/[id]', params: { id: String(deck.id) } });
         } catch (error) {
-            setFlash({ target: 'list', tone: 'error', key: errorMessage(t, error) });
+            postFlash({ target: 'list', tone: 'error', key: errorMessage(t, error) }, t);
         } finally {
             setImporting(false);
         }
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     rowMain: { flex: 1, flexDirection: 'row', gap: 12 },
     pressed: { opacity: 0.7 },
     rowText: { flex: 1, minWidth: 0, gap: 3 },
-    title: { fontFamily: fonts.bold, fontSize: fontSize.sm, color: colors.ink },
+    title: { fontFamily: fonts.heading, fontSize: fontSize.sm, color: colors.ink },
     meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4, marginTop: 4 },
     actions: { gap: 2 },
     iconAction: { width: minTouchTarget, height: minTouchTarget, alignItems: 'center', justifyContent: 'center', borderRadius: 7 },

@@ -5,7 +5,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 import { apiImageSource } from '@/api/images';
 import { AppText } from '@/components/AppText';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, fontSize, radius } from '@/theme/tokens';
+import { colors, fonts, fontSize, maxFontScale, radius } from '@/theme/tokens';
 import { deckCoverHue, deckCoverPlaceholder, deckInitial, deckInitialColor } from '@/utils/decks';
 
 // Shared pieces of the learner backoffice (backoffice.css, admin.css), at phone width.
@@ -93,7 +93,9 @@ export function DeckThumbnail({
             {deck.coverUrl ? (
                 <Image source={apiImageSource(deck.coverUrl)} style={StyleSheet.absoluteFill} contentFit="cover" />
             ) : (
-                <Text style={[styles.thumbnailInitial, { color: deckInitialColor(hue) }]}>{deckInitial(deck.title)}</Text>
+                <Text maxFontSizeMultiplier={maxFontScale} style={[styles.thumbnailInitial, { color: deckInitialColor(hue) }]}>
+                    {deckInitial(deck.title)}
+                </Text>
             )}
         </View>
     );
@@ -103,7 +105,7 @@ export function DeckThumbnail({
 export function VisibilityBadge({ isPublic }: { isPublic: boolean }) {
     const { t } = useI18n();
     return (
-        <Text style={[styles.status, isPublic ? styles.statusPublic : styles.statusPrivate]} maxFontSizeMultiplier={1.4}>
+        <Text maxFontSizeMultiplier={maxFontScale} style={[styles.status, isPublic ? styles.statusPublic : styles.statusPrivate]}>
             {t(isPublic ? 'visibilityPublic' : 'visibilityPrivate')}
         </Text>
     );
@@ -111,7 +113,7 @@ export function VisibilityBadge({ isPublic }: { isPublic: boolean }) {
 
 const styles = StyleSheet.create({
     intro: { gap: 7, marginBottom: 6 },
-    introTitle: { fontFamily: fonts.bold, fontSize: 32, lineHeight: 38, letterSpacing: -2, color: colors.ink },
+    introTitle: { fontFamily: fonts.heading, fontSize: 26, lineHeight: 31, letterSpacing: -2, color: colors.ink },
     panel: { overflow: 'hidden', borderWidth: 1, borderColor: colors.line, borderRadius: 14, backgroundColor: colors.surface },
     panelHeading: {
         flexDirection: 'row',
@@ -126,7 +128,7 @@ const styles = StyleSheet.create({
         borderBottomColor: colors.line,
     },
     panelTitleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 10, flexShrink: 1 },
-    panelTitle: { fontFamily: fonts.bold, fontSize: 17, color: colors.ink },
+    panelTitle: { fontFamily: fonts.heading, fontSize: 16, color: colors.ink },
     panelActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 9, backgroundColor: colors.canvas },
     toggleText: { flex: 1, gap: 3 },
@@ -140,7 +142,7 @@ const styles = StyleSheet.create({
         borderRadius: radius.sm,
         backgroundColor: colors.canvas,
     },
-    thumbnailInitial: { fontFamily: fonts.bold, fontSize: 20 },
+    thumbnailInitial: { fontFamily: fonts.bold, fontSize: 18 },
     status: {
         alignSelf: 'flex-start',
         paddingVertical: 6,

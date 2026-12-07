@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
     ArrowRightStartOnRectangleIcon,
+    BellIcon,
     InformationCircleIcon,
+    LanguageIcon,
     ShieldCheckIcon,
     TrashIcon,
     WrenchScrewdriverIcon,
@@ -14,21 +16,28 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { SelectField } from '@/components/SelectField';
 import { SettingsRow } from '@/components/SettingsRow';
+import { useLearning } from '@/features/learning/learning';
+import { LearningSheet } from '@/features/learning/LearningSwitcher';
 import { useI18n } from '@/i18n/I18nProvider';
 import { isLocale } from '@/i18n/translate';
-import { colors, fonts, radius } from '@/theme/tokens';
+import { colors, fonts, maxFontScale, radius } from '@/theme/tokens';
+import { languageDisplayName } from '@/utils/languages';
 
 // The web keeps these in the header menu (AppHeader.vue, LocaleSwitcher.vue); the app gathers them in one tab.
 export default function ProfileScreen() {
     const { t, locale, locales, setLocale } = useI18n();
     const { user, signOut } = useAuth();
+    const { activePair } = useLearning();
+    const [languagesOpen, setLanguagesOpen] = useState(false);
 
     return (
         <ScrollView contentContainerStyle={styles.page}>
             {user ? (
                 <View style={styles.identity}>
                     <View style={styles.avatar}>
-                        <Text style={styles.avatarText}>{initials(user.displayName)}</Text>
+                        <Text maxFontSizeMultiplier={maxFontScale} style={styles.avatarText}>
+                            {initials(user.displayName)}
+                        </Text>
                     </View>
                     <View style={styles.identityText}>
                         <AppText variant="heading" numberOfLines={1}>
@@ -63,6 +72,32 @@ export default function ProfileScreen() {
                     testID="locale"
                 />
             </View>
+
+            {/* The header's learning-language menu (LearningLanguageMenu.vue), also reachable here; guests keep theirs on the phone. */}
+            <Section title={t('myLanguages')}>
+                <SettingsRow
+                    label={
+                        activePair
+                            ? t('learningPair', {
+                                  target: languageDisplayName(activePair.to, locale),
+                                  source: languageDisplayName(activePair.from, locale),
+                              })
+                            : t('myLanguages')
+                    }
+                    icon={LanguageIcon}
+                    onPress={() => setLanguagesOpen(true)}
+                    testID="profile-languages"
+                />
+                {user ? (
+                    <SettingsRow
+                        label={t('notifications')}
+                        icon={BellIcon}
+                        onPress={() => router.push('/notifications')}
+                        testID="profile-notifications"
+                    />
+                ) : null}
+            </Section>
+            <LearningSheet visible={languagesOpen} onClose={() => setLanguagesOpen(false)} />
 
             <Section title={t('legalNavigation')}>
                 <SettingsRow
@@ -129,7 +164,7 @@ const styles = StyleSheet.create({
         outlineWidth: 1,
         outlineStyle: 'solid',
     },
-    avatarText: { color: colors.surface, fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: 0.4 },
+    avatarText: { color: colors.surface, fontFamily: fonts.extrabold, fontSize: 18, letterSpacing: 0.4 },
     identityText: { flex: 1, minWidth: 0 },
     guest: { gap: 8, padding: 18, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.surface },
     guestActions: { gap: 10, marginTop: 8 },

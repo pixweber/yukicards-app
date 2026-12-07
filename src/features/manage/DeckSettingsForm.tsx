@@ -11,7 +11,7 @@ import { TextField } from '@/components/TextField';
 import { useI18n } from '@/i18n/I18nProvider';
 import { colors, fonts, fontSize } from '@/theme/tokens';
 import { categoryName } from '@/utils/categories';
-import { languageLabel, languages } from '@/utils/languages';
+import { deckLevelChoice, deckLevelChoices, deckLevelFields, languageChoices } from '@/utils/filterOptions';
 import { deckShareUrl } from '@/utils/share';
 
 import { Panel, ToggleRow } from './ManageParts';
@@ -22,6 +22,8 @@ export const blankDeck = (): DeckSettings => ({
     sourceLanguage: 'en-US',
     targetLanguage: 'fr-FR',
     category: null,
+    level: null,
+    cefrLevel: null,
     isPublic: false,
     imageOnlyPractice: false,
 });
@@ -33,6 +35,8 @@ export const settingsFor = (deck: ManagedDeck): DeckSettings => ({
     sourceLanguage: deck.sourceLanguage,
     targetLanguage: deck.targetLanguage,
     category: deck.category ?? null,
+    level: deck.level ?? null,
+    cefrLevel: deck.cefrLevel ?? null,
     isPublic: deck.isPublic,
     imageOnlyPractice: deck.imageOnlyPractice,
 });
@@ -56,7 +60,7 @@ type Props = {
 export function DeckSettingsForm({ form, onChange, deck, categories, busy, cover, onSave, onDelete, onExport }: Props) {
     const { t, locale } = useI18n();
     const set = <K extends keyof DeckSettings>(field: K, value: DeckSettings[K]) => onChange({ ...form, [field]: value });
-    const languageOptions = languages.map((language) => ({ value: language.code, label: languageLabel(language.code, locale) }));
+    const languageOptions = languageChoices(locale);
     const categoryOptions = [
         { value: '', label: t('noCategory') },
         ...categories.map((category) => ({ value: category.value, label: categoryName(category, locale) })),
@@ -98,6 +102,15 @@ export function DeckSettingsForm({ form, onChange, deck, categories, busy, cover
                         options={categoryOptions}
                         onChange={(value) => set('category', value || null)}
                         testID="deck-category"
+                    />
+                </Field>
+                <Field note={t('levelNote')}>
+                    <SelectField
+                        label={t('deckLevel')}
+                        value={deckLevelChoice(form)}
+                        options={deckLevelChoices(t)}
+                        onChange={(value) => onChange({ ...form, ...deckLevelFields(value) })}
+                        testID="deck-level"
                     />
                 </Field>
                 <TextField
@@ -216,7 +229,7 @@ const styles = StyleSheet.create({
     multiline: { minHeight: 88, textAlignVertical: 'top', paddingTop: 10 },
     actions: { gap: 10, paddingTop: 18, borderTopWidth: 1, borderTopColor: colors.line },
     danger: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-    dangerText: { fontFamily: fonts.bold, color: colors.danger },
+    dangerText: { fontFamily: fonts.semibold, color: colors.danger },
     share: { gap: 7 },
     shareLabel: { fontFamily: fonts.semibold },
     shareUrl: {

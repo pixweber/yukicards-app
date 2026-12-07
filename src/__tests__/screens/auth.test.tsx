@@ -77,6 +77,27 @@ describe('Auth screen', () => {
         expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/mobile\/login$/);
     });
 
+    it('generates a strong password on sign-up and shows it', async () => {
+        useLocalSearchParams.mockReturnValueOnce({ mode: 'register' });
+        await renderWithProviders(<AuthScreen />);
+        expect(screen.getByTestId('auth-password')).toHaveProp('secureTextEntry', true);
+
+        await fireEvent.press(screen.getByTestId('generate-password'));
+
+        const password = screen.getByTestId('auth-password').props.value as string;
+        expect(password).toHaveLength(24);
+        expect(password).toMatch(/[a-z]/);
+        expect(password).toMatch(/[A-Z]/);
+        expect(password).toMatch(/[2-9]/);
+        expect(password).toMatch(/[!@#$%^&*\-_=+?]/);
+        expect(password).not.toMatch(/[lIO01]/);
+        expect(screen.getByTestId('auth-password')).toHaveProp('secureTextEntry', false);
+        expect(screen.getByTestId('generated-password-note')).toBeTruthy();
+
+        await fireEvent.changeText(screen.getByTestId('auth-password'), 'my-own-password');
+        expect(screen.queryByTestId('generated-password-note')).toBeNull();
+    });
+
     it('switches between the sign-in and create-account tabs', async () => {
         await renderWithProviders(<AuthScreen />);
         expect(screen.queryByTestId('auth-name')).toBeNull();

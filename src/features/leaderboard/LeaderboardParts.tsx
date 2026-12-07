@@ -21,7 +21,7 @@ import type { Leaderboard, LeaderboardBoard, LeaderboardEntry, LeaderboardStandi
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, fontSize, radius, shadow } from '@/theme/tokens';
+import { colors, fonts, fontSize, maxFontScale, radius, shadow } from '@/theme/tokens';
 import { languageDisplayName, languageFor } from '@/utils/languages';
 
 import { avatarColors, avatarInitials, movementLabel, primaryValue, secondaryValues } from './leaderboard';
@@ -47,7 +47,11 @@ export function LeaderboardAvatar({ name, size = 34, colorful }: { name: string;
             style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: tint.background }]}
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden>
-            <Text style={[styles.avatarText, { color: tint.color, fontSize: Math.round(size * 0.34) }]}>{avatarInitials(name)}</Text>
+            <Text
+                maxFontSizeMultiplier={maxFontScale}
+                style={[styles.avatarText, { color: tint.color, fontSize: Math.round(size * 0.34) }]}>
+                {avatarInitials(name)}
+            </Text>
         </View>
     );
 }
@@ -60,7 +64,7 @@ function YouBadge() {
 function Flags({ codes }: { codes: string[] }) {
     const { locale } = useI18n();
     return codes.map((code) => (
-        <Text key={code} style={styles.flag} accessibilityLabel={languageDisplayName(code, locale)}>
+        <Text maxFontSizeMultiplier={maxFontScale} key={code} style={styles.flag} accessibilityLabel={languageDisplayName(code, locale)}>
             {languageFor(code).flag}
         </Text>
     ));
@@ -113,7 +117,10 @@ export function Podium({ entries, board, format }: { entries: LeaderboardEntry[]
                                 <LeaderboardAvatar name={entry.displayName} size={avatar} colorful />
                             </View>
                             <View style={[styles.podiumRank, { backgroundColor: place.medal }]}>
-                                <Text style={styles.podiumRankText} accessibilityLabel={t('leaderboardRank', { rank: entry.rank })}>
+                                <Text
+                                    maxFontSizeMultiplier={maxFontScale}
+                                    style={styles.podiumRankText}
+                                    accessibilityLabel={t('leaderboardRank', { rank: entry.rank })}>
                                     {entry.rank}
                                 </Text>
                             </View>
@@ -135,7 +142,9 @@ export function Podium({ entries, board, format }: { entries: LeaderboardEntry[]
                                 { height: first ? 84 : entry.rank === 2 ? 54 : 26 },
                                 { backgroundImage: `linear-gradient(180deg, ${place.soft}, ${place.step})` },
                             ]}>
-                            <Text style={[styles.stepText, { color: place.ink, fontSize: first ? 30 : entry.rank === 2 ? 22 : 18 }]}>
+                            <Text
+                                maxFontSizeMultiplier={maxFontScale}
+                                style={[styles.stepText, { color: place.ink, fontSize: first ? 30 : entry.rank === 2 ? 22 : 18 }]}>
                                 {entry.rank}
                             </Text>
                         </View>
@@ -175,7 +184,9 @@ export function LeaderboardRow({
             ]
                 .filter(Boolean)
                 .join(', ')}>
-            <Text style={[styles.rank, entry.rank <= 10 && styles.rankTop]}>{entry.rank}</Text>
+            <Text maxFontSizeMultiplier={maxFontScale} style={[styles.rank, entry.rank <= 10 && styles.rankTop]}>
+                {entry.rank}
+            </Text>
             {movementAvailable ? (
                 <View style={styles.move}>
                     {entry.isNew ? (
@@ -391,7 +402,11 @@ export function HallOfFame({ weeks, format }: { weeks: Leaderboard['hallOfFame']
                     {week.winners.map((winner) => (
                         <View key={winner.rank} style={styles.fameWinner}>
                             <View style={[styles.fameMedal, winner.rank === 1 && styles.fameMedalFirst]}>
-                                <Text style={[styles.fameMedalText, winner.rank === 1 && styles.fameMedalTextFirst]}>{winner.rank}</Text>
+                                <Text
+                                    maxFontSizeMultiplier={maxFontScale}
+                                    style={[styles.fameMedalText, winner.rank === 1 && styles.fameMedalTextFirst]}>
+                                    {winner.rank}
+                                </Text>
                             </View>
                             <AppText style={styles.fameName} numberOfLines={1}>
                                 {winner.displayName}
@@ -453,7 +468,10 @@ export function SegmentedBoards({
                         onPress={() => onChange(item.value)}
                         testID={`board-${item.value}`}>
                         <Icon color={selected ? colors.surface : colors.muted} size={17} />
-                        <Text style={[styles.segmentText, selected && styles.segmentTextSelected]} numberOfLines={1}>
+                        <Text
+                            maxFontSizeMultiplier={maxFontScale}
+                            style={[styles.segmentText, selected && styles.segmentTextSelected]}
+                            numberOfLines={1}>
                             {t(item.label)}
                         </Text>
                     </Pressable>
@@ -477,7 +495,7 @@ const styles = StyleSheet.create({
         fontFamily: fonts.semibold,
         fontSize: fontSize.xs,
     },
-    flag: { fontSize: 15, lineHeight: 18 },
+    flag: { fontSize: 14, lineHeight: 17 },
     streak: { flexDirection: 'row', alignItems: 'center', gap: 3 },
 
     podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 22 },
@@ -515,7 +533,7 @@ const styles = StyleSheet.create({
     },
     podiumRankText: { fontFamily: fonts.extrabold, fontSize: fontSize.xs, color: colors.surface },
     podiumName: { maxWidth: '100%', marginTop: 4, fontFamily: fonts.semibold, fontSize: fontSize.sm },
-    podiumValue: { fontFamily: fonts.extrabold, fontSize: 16, letterSpacing: -0.5, textAlign: 'center' },
+    podiumValue: { fontFamily: fonts.extrabold, fontSize: 15, letterSpacing: -0.5, textAlign: 'center' },
     podiumDetails: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
     step: { alignSelf: 'stretch', marginHorizontal: -6, marginTop: 10, alignItems: 'center', justifyContent: 'center' },
     stepText: { fontFamily: fonts.extrabold },
@@ -549,10 +567,10 @@ const styles = StyleSheet.create({
     scoreValue: { fontFamily: fonts.bold, fontSize: fontSize.sm, fontVariant: ['tabular-nums'] },
 
     card: { padding: 20, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, backgroundColor: colors.surface },
-    cardTitle: { marginBottom: 12, fontFamily: fonts.bold, fontSize: fontSize.lead, color: colors.ink },
+    cardTitle: { marginBottom: 12, fontFamily: fonts.heading, fontSize: fontSize.lead, color: colors.ink },
     standingHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     standingName: { flex: 1, minWidth: 0, gap: 2 },
-    standingRank: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
+    standingRank: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 25, letterSpacing: -0.5 },
     stats: { flexDirection: 'row', gap: 8, marginTop: 16 },
     stat: {
         flex: 1,
@@ -576,7 +594,7 @@ const styles = StyleSheet.create({
     },
     hintText: { flex: 1, fontFamily: fonts.medium },
     hidden: { marginTop: 14, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.sm, backgroundColor: colors.canvas },
-    hiddenTitle: { fontFamily: fonts.bold },
+    hiddenTitle: { fontFamily: fonts.heading },
     hiddenLead: { marginTop: 4 },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
     switchRow: {

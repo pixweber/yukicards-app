@@ -67,6 +67,11 @@ const en = {
     homeGuestLead: 'Flashcards you type and say out loud.',
     continuePractising: 'Continue',
     seeAll: 'See all',
+    homeCategories: 'Categories',
+    pushTurnedOff: 'Notifications are off on this phone.',
+    pushBlockedApp: 'Notifications are blocked for Yuki Cards. Allow them in your phone’s settings to turn them on.',
+    openSettings: 'Open settings',
+    notNow: 'Not now',
 } as const;
 
 const fr: Record<keyof typeof en, string> = {
@@ -131,6 +136,11 @@ const fr: Record<keyof typeof en, string> = {
     homeGuestLead: 'Des cartes à écrire et à dire à voix haute.',
     continuePractising: 'Reprendre',
     seeAll: 'Tout voir',
+    homeCategories: 'Catégories',
+    pushTurnedOff: 'Les notifications sont désactivées sur ce téléphone.',
+    pushBlockedApp: 'Les notifications sont bloquées pour Yuki Cards. Autorisez-les dans les réglages du téléphone pour les activer.',
+    openSettings: 'Ouvrir les réglages',
+    notNow: 'Plus tard',
 };
 
 export default { en, fr };

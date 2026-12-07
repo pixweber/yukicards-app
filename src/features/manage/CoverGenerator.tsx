@@ -12,7 +12,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { FormAlert } from '@/components/FormAlert';
 import { useI18n } from '@/i18n/I18nProvider';
-import { colors, fonts, fontSize, minTouchTarget } from '@/theme/tokens';
+import { colors, fonts, fontSize, maxFontScale, minTouchTarget } from '@/theme/tokens';
 
 // Swatch colours shown next to each background choice (the server sends matching words to the provider).
 const SWATCHES: Record<string, string> = {
@@ -156,6 +156,7 @@ export function CoverGenerator({ deckId, busy, onUseDraft, onCancel }: Props) {
                             ) : null}
                         </View>
                         <TextInput
+                            maxFontSizeMultiplier={maxFontScale}
                             value={subject}
                             onChangeText={updateSubject}
                             maxLength={160}

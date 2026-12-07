@@ -20,6 +20,7 @@ Before building or changing a screen, open the matching Vue component in `../yuk
   - `make start`, `make sync-i18n`, `make doctor`, `make format`
   - `make open-link URL="yukicards://decks/4/practice?s=3-5"`: open a link in the app on the USB phone (deep-link testing)
   - `make screenshot` (optional `NAME=home`): save the USB phone's screen to `screenshots/` (git-ignored). Ask the owner first: it is their personal phone
+  - `make build-android` / `build-ios` / `build-preview` / `submit-android` / `submit-ios`: EAS store builds against https://www.yukicards.net (see `store/README.md`); `make android-prod`: release build on the USB phone against production; `make icons`: redraw the icons
   - `make signing-report`: SHA-1/SHA-256 and Facebook key hash of the debug signing key (Google and Facebook sign-in setup)
 - **Ports:** Metro runs on **8291** (`METRO_PORT` in the Makefile), never the default 8081, because other mobile projects on this machine use 8081/8082. Always start Metro through `make start` / `make android`, or pass `--port 8291`. The API is the web app on 8001.
 
@@ -34,7 +35,8 @@ Before building or changing a screen, open the matching Vue component in `../yuk
 | Secure storage | `expo-secure-store` | Auth tokens |
 | Prefs storage | `@react-native-async-storage/async-storage` | Locale and cached filters |
 | Styling | `StyleSheet` + a typed `theme.ts` built from the web tokens (§3). **No** Tailwind/NativeWind | 1:1 parity with `tokens.css` |
-| Fonts | `expo-font` with **DM Sans** (Regular 400, Medium 500, SemiBold 600, Bold 700, Italic 400) | Same family as the web (`--font-ui`) |
+| Fonts | `@expo-google-fonts/plus-jakarta-sans` with **Plus Jakarta Sans** (ExtraLight 200, Regular 400, Italic 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800 + Italic) | Same family as the web (`--font-ui`). Changed from DM Sans on 2026-12-06, when the web switched |
+| Notifications | `expo-notifications` + the Expo push service | Daily reminders on the phone (§4 "Mobile push") |
 | Icons | `react-native-heroicons` (outline, 24) | Same icon set as `@heroicons/vue/24/outline` |
 | Images | `expo-image` (supports auth headers and caching) | Card and cover images are served from authenticated routes |
 | Speech-to-text | `expo-speech-recognition` | Native SFSpeechRecognizer and Android SpeechRecognizer. It can also save the recording to a file for upload |
@@ -79,6 +81,17 @@ Port these features to match the web app closely:
 
 Guests can browse, view the leaderboard, and practise public decks without saving results (same as the web). Signed-in users get saved history, points and their own deck list.
 
+### v1 — learning features added on the web in late 2026 (M10–M16, ported 2026-12-06)
+| Web component | Mobile | API |
+|---|---|---|
+| `LanguageDialog`, `LearningLanguageMenu` (header) | `app/languages.tsx` (`?mode=onboarding\|add`), `LearningSwitcher` in the tab header, Profile → My languages | `/api/me` `user.learning`; `POST /api/me/languages`, `PUT …/{id}/active`, `DELETE …/{id}`, `POST …/skip`. Guests keep pairs on the phone (AsyncStorage `yukicards.learningLanguages`, max 12) and they are imported into a new account on sign-in. The active pair pre-fills the Decks, My decks and Home filters |
+| `TodayPanel`, `ReminderSettings`, `CoveragePanel` (dashboard) | top of *My decks* | `GET /api/practice/today?timezone=`, `PUT /api/practice/reminders` (email, confirm before turning off), `GET /api/reminders/settings`, `PUT /api/reminders/time`, `GET /api/practice/coverage` |
+| `NotificationBell`, `PushPrompt` | bell in the tab header → `app/notifications.tsx`; prompt on the completion screen; "Notifications on this device" switch | `/api/notifications` (+ `/{id}/read`, `/read-all`); native push in §4 "Mobile push" |
+| `DeckDetail` (siblings, card progress, answer filter) | `decks/[id]/index.tsx` | `GET /api/decks/{id}/siblings`, `GET /api/practice/decks/{id}/cards` |
+| `DeckFamilyPanel`, FlashcardList review bar | *Languages* tab and Flashcards review bar of `manage/[id]` | `GET/POST/DELETE /api/decks/{id}/family`, `GET …/family/candidates?q=`, `POST /api/decks/{id}/review`. AI language versions (`/api/admin/decks/{id}/translations`) stay on the web |
+| `useDeckPage`, `DeckPagination` | infinite scroll on the Decks tab | `GET /api/public/decks?page=&perPage=20` → `{decks, pagination}` (without `page` the API still returns the whole list) |
+| `toast.js`, `ToastHost.vue` | `src/features/feedback/toast.ts` + `ToastHost` (root layout) | — |
+
 ### v1 — deck management (learner backoffice, required at launch)
 **Learners manage their own decks from the mobile app.** Port the learner backoffice `/backoffice` (`Backoffice.vue`, `components/backoffice/*`, `components/media/FeatureImage*`). Use only the learner API (`/api/decks/*`, ROLE_USER, owner-checked on the server):
 
@@ -113,20 +126,23 @@ export const colors = {
   line: '#d6e3f2', controlBorder: '#7c91a6', track: '#c0d7f2', disabled: '#aabdd0',
   onDark: '#ddebfc', mutedOnDark: '#aec8e5', accentOnDark: '#a9d5ff',
   darkSurface: '#173b5d', darkHover: '#214969', darkSelected: '#28577f', darkBorder: '#6688a8',
-  success: '#176743', successSoft: '#e0f8ec', successLine: '#a8d9bf',
+  success: '#176743', successMid: '#2e9e66', successSoft: '#e0f8ec', successLine: '#a8d9bf',
   warning: '#c2570c', warningDark: '#8a3d06', warningSoft: '#fff4e6', warningLine: '#f5c99b',
   danger: '#a12e46', dangerDark: '#7d2135', dangerSoft: '#fff0f3', dangerLine: '#edb6c2',
   dangerOnDark: '#ffd2dc', dangerDarkSurface: '#69374b',
 };
 export const radius = { sm: 8, md: 10, lg: 15, pill: 999 };
-export const text = { xs: 13.6, sm: 16, body: 16, lead: 18 }; // 1rem = 16px; 16 is the minimum readable UI size
-export const fonts = { regular: 'DMSans_400Regular', medium: 'DMSans_500Medium', semibold: 'DMSans_600SemiBold', bold: 'DMSans_700Bold', italic: 'DMSans_400Regular_Italic' };
+export const fontSize = { xs: 12.5, sm: 15, body: 15, lead: 17 }; // mobile scale, a notch below the web's rem sizes (xs 13.6, body 16, lead 18)
+export const maxFontScale = 1.15; // cap on the phone's font-size setting, applied to every Text, AppText and TextInput
+// Plus Jakarta Sans, weighted like the web's typography.css: headings 500, paragraphs 200, buttons and labels 600, strong 500.
+export const fonts = { light/paragraph: 'PlusJakartaSans_200ExtraLight', regular: '…_400Regular', italic: '…_400Regular_Italic', medium/heading: '…_500Medium',
+  semibold: '…_600SemiBold', bold: '…_700Bold', extrabold: '…_800ExtraBold', extraboldItalic: '…_800ExtraBold_Italic' };
 // --shadow: 0 24px 70px rgba(16,44,70,.12) → iOS shadow*, Android elevation ≈ 6
 ```
 
 Component parity (reference CSS in brackets):
-- **Buttons** (`components/buttons.css`): radius 10, padding 13×22, weight 700. Primary: `primary` background, white text, soft blue shadow; pressed state uses `primaryDark`. Ghost: 1px `controlBorder`, transparent. Small: radius 8, padding 10×16. The web hover lift becomes press feedback (opacity or scale 0.98) on mobile.
-- **Deck card** (`components/deck-card.css`): 1px `line` border, radius 15, padding 16, white. Cover is a 2:1 image that bleeds to the edges. The placeholder is a hue-based gradient with the large initial letter at 30% opacity, and a frosted language-pair pill over the cover. Title is 21px bold, max 2 lines. Description is muted, max 2 lines. Footer has a top border and badges: count/time use `primarySoft`/`primaryDark`, accuracy uses `successSoft`/`success`. Avatars are 36px and overlap by -8.
+- **Buttons** (`components/buttons.css`): radius 10, padding 13×22 on the web (11×22 on mobile), weight 700. Primary: `primary` background, white text, soft blue shadow; pressed state uses `primaryDark`. Ghost: 1px `controlBorder`, transparent. Small: radius 8, padding 10×16. Mobile-only **compact** size (`size="compact"`): 36 pt tall, 14 px label, padding 6×12, radius 8, `hitSlop` to 44 pt; used in dense rows (My decks hero actions, Today's "Review N cards"). The web hover lift becomes press feedback (opacity or scale 0.98) on mobile.
+- **Deck card** (`components/deck-card.css`): 1px `line` border, radius 15, padding 16, white. Cover is a 2:1 image that bleeds to the edges. The placeholder is a hue-based gradient with the large initial letter at 30% opacity, and a frosted language-pair pill over the cover. The card count (bottom left), category and level (bottom right) sit on the cover's bottom edge in frosted pills, like the web's `.deck-cover-bottom`. Title is 21px bold, max 2 lines. Description is muted, max 2 lines. Footer has a top border and badges (Beta, owner, due, accuracy, average time): time uses `primarySoft`/`primaryDark`, accuracy uses `successSoft`/`success`. Avatars are 36px and overlap by -8. **Mobile-only density (owner's decision, 2026-12-06):** the phone card is smaller than the web's: title 17/22 (web 21), description 14/20 (web 16), meta 13, cover pills (language pair, count, category, level) 12 px, and text scaling capped at 1.2× (title, description, meta) or 1.15× (pills, Practice). The footer is a single row (Beta · owner · stats, then learners, on the left; Practice on the right), and the Practice button is 36 pt tall with `hitSlop` keeping the 44 pt touch target. Do not copy these sizes back to the web.
 - **Brand** (`AppBrand.vue`, `components/brand.css`): blue rounded square containing "Y", followed by "Yuki Cards".
 - **Practice** (`pages/practice.css`): `learningCanvas` background, progress track (`track` → `primary`), mm:ss timer, `01 / 12` counter, centred white card. The completion card has an eyebrow ("SESSION COMPLETE", letter-spaced, primary), a large bold ink headline with an **italic primary-coloured second line**, a score ring, and primary + ghost buttons (see `../yuki-cards/screenshots/`).
 - Screenshots and mockups for reference: `../yuki-cards/screenshots/`, `../yuki-cards/mockup/`. Run the web app and compare it side by side at a 390×844 viewport.
@@ -134,8 +150,9 @@ Component parity (reference CSS in brackets):
 **Visual rules carried over from the web project:**
 - **Never use a coloured accent bar on one side of an element** (for example `borderLeftWidth` with a colour) to mark an active, selected, highlighted or featured item. Show state with a background tint, text colour or weight, an icon, or a full border instead.
 - Light theme only for v1 (the web app has no dark mode). Set `userInterfaceStyle: "light"` in `app.json`.
-- Respect safe areas (`react-native-safe-area-context`) and support Dynamic Type / font scaling. Set `maxFontSizeMultiplier` around 1.4 on dense badges only.
-- Touch targets must be at least 44×44 pt.
+- Respect safe areas (`react-native-safe-area-context`). Font scaling (Dynamic Type / Android font size) is followed **up to `maxFontScale` (1.15)**: `AppText` applies it by default, and every raw `Text` / `TextInput` must pass `maxFontSizeMultiplier={maxFontScale}`. Tab labels do not scale (`tabBarAllowFontScaling: false`).
+- **Mobile type scale (owner's decision, 2026-12-06):** text is smaller than on the web, like native apps: body 15, small 12.5, headings 18 (`heading`) and 24 (`title`), screen greetings ~23, buttons 15 (padding 11×22), settings rows 44 pt. Other literal sizes were stepped down accordingly (16→15, 18→16, 20→18, 24→20, 28→23, 30→24, 34→28). Do not copy these sizes back to the web, and use the tokens rather than the web's px values for new screens.
+- Touch targets must be at least 44×44 pt (a smaller visible button may reach it through `hitSlop`).
 
 ---
 
@@ -176,6 +193,28 @@ Coverage: `tests/Security/*`, `tests/Controller/MobileAuthControllerTest.php`, `
 
 Errors: 401 `invalidSocialToken` (Facebook 4xx too; its reason is logged as a warning), 503 `socialSignInUnavailable` (provider not configured on the server), 502 `socialProviderUnreachable`, 422 `socialEmailMissing` / `socialEmailUnverified`. `SocialAccounts` (shared with the web's `SocialAuthenticator`) finds the account by provider ID (`googleId`, `facebookId`, new `appleId`), then by a **verified** email, else creates it. Users now carry `hasPassword` (`/api/me`, token responses). Coverage: `tests/Security/Social/*`, `MobileAuthControllerTest`, and `mobile-api.cy.js`, where Cypress signs its own tokens and the e2e server reads the public key from `var/e2e/social-jwks.json`.
 
+**Mobile push (M16, done 2026-12-06):** reminders reach phones through the **Expo push service** (FCM/APNs behind it), next to the browsers' Web Push.
+
+| Call | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/mobile/push-tokens` (Bearer) | `{token: "ExponentPushToken[…]", platform: ios\|android, deviceName?, timezone?}` | 201 `{registered: true}`; registering again (or after another learner on the phone) reassigns the token | 400 `invalidPushToken`, 400 `pushUnavailable` (`EXPO_PUSH_ENABLED=0`), 403 `impersonatorCannotChangeReminders` |
+| `DELETE /api/mobile/push-tokens` (Bearer) | `{token}` | 200 `{registered: false}` | — |
+
+Server: `MobilePushToken` entity (`mobile_push_token`, migration `Version20261206170000`, deleted with the account), `ExpoPushSender` (batches of 100, `channelId: reminders`, `data.url` = the same path as the web push, tokens reported `DeviceNotRegistered` are deleted), `PushSender::send()` now sends to browsers **and** phones, `PracticeReminders` picks learners with a phone token too, and `/api/reminders/settings` adds `mobilePushAvailable`. Env: `EXPO_PUSH_ENABLED` (1; 0 in `.env.test`), `EXPO_ACCESS_TOKEN` (only with Expo "enhanced push security"). Coverage: `tests/Service/Push/ExpoPushSenderTest.php`, `PracticeRemindersTest`, `mobile-api.cy.js`.
+App: `src/features/notifications/push.ts` asks for permission only when the learner turns reminders on (switch under the Today panel, or the after-session prompt), stores the registered token (`yukicards.pushToken`), unregisters it on sign-out (before the token is revoked), and a tapped notification opens its `data.url` and marks it read. **Push needs `eas init` (the EAS `projectId` in `app.json` `extra.eas`), FCM credentials for Android (`google-services.json` / EAS credentials) and an APNs key for iOS**; until then the switch and the prompt stay hidden.
+
+**Deck scores and leaderboard news (M17, 2026-12-08):** the web's competition feature, ported. Server: `DeckScores` and `CompetitionNudges` in `../yuki-cards`; no mobile-only endpoint.
+
+| Call | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/practice/decks/{id}/sessions` (Bearer) | — | 201 `{sessionId, cardCount}`; `sessionId` null for an administrator acting as a learner | — |
+| `POST /api/practice/cards/{id}/check` | adds `sessionId` (form field) | the answer also counts towards the run (uncapped points, once per card) | — |
+| `POST /api/practice/sessions/{id}/finish` | — | `{score, previousScore, cardCount, passed, ranked, rank, total, ahead}` | 403 `practiceSessionNotYours`, 400 `practiceSessionIncomplete` |
+| `GET /api/practice/decks/{id}/ranking` | — | `{entries[{rank, displayName, score, cardCount, achievedAt, isMe}], me}` (top 10; ties share a rank) | — |
+| `PUT /api/reminders/competition` | `{enabled}` | the reminder settings, with `competition` | — |
+
+App: only a signed-in learner's **mode `all`** run is a session (started per round, so "Practice again" starts another; a failed start or finish is ignored). The completion screen shows the deck score line (`deckScoreLines` in `practice/session.ts`), the deck page a `DeckRanking` (own row: tint + full border), the bell the `overtaken` / `weekly_recap` items (trophy; a taken place opens that deck in mode `all`, the recap the Leaderboard tab), and *My decks* reminder settings the "Leaderboard news" switch. The pushes carry `/decks/{id}/practice?mode=all&notification=` or `/leaderboard?notification=`, already handled by `parsePushUrl`. The deck score never changes the leaderboard: card points stay capped once per card per day.
+
 ### Still to do
 1. **Web sign-in for Apple accounts**: an account created with Sign in with Apple (often a private relay email, no password) cannot sign in on the web, which has no Apple button and no password reset. Decide before launch: add Apple to the web (needs an Apple Services ID) or a "set a password" flow.
 2. **Delete account on the web UI**: the API exists, but the web app has no button yet. Add one so both platforms match.
@@ -190,17 +229,20 @@ Keep every existing web endpoint and its response shape unchanged. Mobile-only e
 
 Source: `../yuki-cards/assets/vue/components/practice/PracticeSession.vue` and `src/Controller/PracticeApiController.php`.
 
-1. `GET /api/practice/decks/{id}?mode=all|review|slow` (guests always get `all`). Show the empty-state messages `deckEmpty`, `practiceReviewEmpty`, `practiceSlowEmpty`, `imagePracticeEmpty`, or `sharedDeckUnavailable` for guests.
+1. `GET /api/practice/decks/{id}?mode=all|due|review|slow` (guests always get `all`; `due` = spaced-repetition reviews, offered in the mode sheet only when `practiceModeCounts.due > 0`). Show the empty-state messages `deckEmpty`, `practiceDueEmpty`, `practiceReviewEmpty`, `practiceSlowEmpty`, `imagePracticeEmpty`, or `sharedDeckUnavailable` for guests.
 2. **Shuffle** cards with Fisher–Yates on the client. Reset stats and start the session timer.
 3. For each card: start the per-card timer (mm:ss, updated every second). Auto-play the prompt with TTS if `deck.sourceTtsSupported && !imageOnlyPractice`, and show a spinner on the speaker button while it loads. The prompt can be text or an image (`imageUrl`), and a tap on the image opens it full-screen.
 4. The learner must **type** the answer **and speak** it in `deck.targetLanguage`. The Check button is enabled only when both are present.
    - Speech: `expo-speech-recognition` with `lang = targetLanguage`, `interimResults: false`, `maxAlternatives: 3`, and a 15 s timeout. Map errors to `microphoneBlocked`, `speechNoResult`, `speechError`. A tap while listening stops recognition.
    - Record audio at the same time using `recordingOptions: { persist: true }` and upload it as `audio/mp4` (m4a) or `audio/wav`. The server accepts mp4, m4a, wav, ogg and webm, up to 10 MB.
-5. `POST /api/practice/cards/{id}/check` as multipart: `typedAnswer`, `spokenAnswer`, `elapsedSeconds`, optional `audio`. The response is `{passed, typingPassed, speakingPassed, correctAnswer, points}`. Show the typing and speaking results separately, then auto-play `correctAnswer` with TTS when `deck.targetTtsSupported`. **Answer matching stays on the server. Never reimplement it on the client.**
+5. `POST /api/practice/cards/{id}/check` as multipart: `typedAnswer`, `spokenAnswer`, `spokenAlternatives` (JSON array of every transcript), `elapsedSeconds`, `timezone`, optional `audio`; **"I don't know"** sends `skipped=1` instead of the answers. The response is `{passed, typingPassed, speakingPassed, typingVerdict (exact|accent|almost|wrong), closestAnswer, spokenAnswer, correctAnswer, points, nextReviewInDays, streak}`: show the accent reminder / "almost" hint, the expected answer, when the card comes back, and the streak on the completion screen. Show the typing and speaking results separately, then auto-play `correctAnswer` with TTS when `deck.targetTtsSupported`. **Answer matching stays on the server. Never reimplement it on the client.**
 6. After the answer, Next goes to the next card. After the last card, show the completion screen: score %, headline (`finishPerfect` at 100%, `finishGreat` at ≥70%, otherwise `finishKeepGoing`), total time, Practice again (reshuffles), Choose another deck, and Share. Guests get prompts to sign in or sign up.
 7. **TTS cache**: in-memory LRU, at most 12 items and 12 MB. The key is `language + normalised text`. Concurrent requests for the same key are de-duplicated. Write blobs to `FileSystem.cacheDirectory` and play them from there. Stop audio before recognition starts, and when the user navigates away or the app goes to the background.
 8. Invalidate the deck list and report queries after each signed-in answer (same as the web `report-updated` event).
 9. Add a light success or error haptic on result, and keep the keyboard open between cards (`keyboardShouldPersistTaps="handled"`).
+    The actions ("I don't know" + Check, then Next card / Finish) sit in a **sticky bottom bar** outside the scroll view (above the keyboard and the home indicator), like the web's sticky `.practice-actions` (2026-12-06).
+10. **Answer lock** (`useAnswerLock.js` → `src/features/practice/useAnswerLock.ts`): after a result, Next stays disabled (with a countdown) while the correct answer is read aloud, estimated from its syllables and then following the real audio, so the learner hears it before moving on.
+11. After each signed-in answer also invalidate `today`, `coverage`, `deckCards` and `notifications`. A signed-in learner gets the reminder `PushPrompt` on the completion screen.
 
 Permissions (`app.json`): iOS `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`; Android `RECORD_AUDIO`. Write the permission texts in en and fr.
 
@@ -223,7 +265,7 @@ Routes live in **`src/app/`** (Expo Router). Every file there is a screen, so ke
 
 ```
 src/app/                       # Expo Router routes only
-  _layout.tsx                  # ✅ DM Sans fonts, splash, session restore, QueryClient, I18nProvider, SafeArea
+  _layout.tsx                  # ✅ Plus Jakarta Sans fonts, ToastHost, notification taps (useNotificationTaps), splash, session restore, QueryClient, I18nProvider, SafeArea
   (tabs)/_layout.tsx           # ✅ JS Tabs with heroicons: Home · Decks · My decks · Leaderboard · Profile
   (tabs)/index.tsx             # ✅ Home, short and task-first (2026-12-01): guest hero card (clay image bleeding to the card's edges, landingTitle, one full-width Sign in button) or "Hi {name}"
                                #    + ContinueCard (last practised deck); CategoryCards carousel; HomeDecks carousel (top 6 popular, "See all" → Decks tab).
@@ -284,6 +326,17 @@ src/features/manage/           # ✅ DeckSettingsForm, CoverField (library: uplo
                                #    flash (notices addressed to a screen, like the web's flash messages), queries (invalidation, delete confirm)
 src/api/manage.ts              # ✅ the learner backoffice API (decks, import/export, cover, AI generator, cards)
 src/utils/languages.ts         # ✅ port of assets/languages.js
+src/app/languages.tsx          # ✅ LanguageDialog.vue (?mode=onboarding|add): I want to learn / I speak / my level; "Not now" skips the first question for good
+src/app/notifications.tsx      # ✅ NotificationBell.vue's list: read, read all, tap → due cards of the deck or My decks
+src/features/learning/         # ✅ learning.ts (pairs store: account or phone, guest import on sign-in), LearningSwitcher (header pill + sheet)
+src/features/dashboard/        # ✅ TodayPanel (due today, streak, email reminders), ReminderSettings (push switch, reminder hour), CoveragePanel
+src/features/notifications/    # ✅ push.ts (permission, Expo token, register/unregister), PushToggle, PushPrompt, NotificationBell, notifications.ts (texts, push url), useNotificationTaps
+src/features/feedback/         # ✅ toast.ts + ToastHost (toast.js: at most 3, 4 s, errors 8 s)
+src/features/deck/             # ✅ DeckSiblings ("Also available in"), DeckCards (progress per card, first 12)
+src/features/manage/DeckFamily.tsx  # ✅ DeckFamilyPanel.vue: the Languages tab (members, link/unlink, Beta badges)
+src/components/DeckBadges.tsx  # ✅ LevelBadge, BetaBadge, DueBadge (deck card and deck page)
+src/api/learning.ts  reminders.ts  push.ts   # ✅ /api/me/languages, reminders + notifications, /api/mobile/push-tokens
+src/utils/password.ts  timezone.ts           # ✅ generatePassword (passwordGenerator.js, expo-crypto), deviceTimezone (expo-localization)
 scripts/sync-i18n.mjs          # ✅
 ```
 
@@ -340,8 +393,27 @@ Configuration: `EXPO_PUBLIC_API_URL` in `.env.local` (copy `.env.example`). On a
 - Facebook sign-in tested on the Android phone (2026-12-01): the Meta app (`894620173192787`) is unpublished, so only its admins/developers/testers can sign in, behind a "Submit for Login Review" notice. Debugging found the `debug_token` / `appsecret_proof` refusals above.
 - **Still open:** real-device sign-in with each provider (needs the IDs above; iOS needs a Mac/EAS build and an Apple Developer account), Maestro flows, and the web sign-in question for Apple accounts (§4 "Still to do").
 
-**M9 — Store readiness**: app icon (1024×1024, from `../yuki-cards/img/yuki-cards-facebook-app-icon-512.png`, redrawn at full resolution), adaptive Android icon, splash in `canvas`/`primary`, store screenshots (6.7", 6.5", 5.5" iPhone, iPad if `supportsTablet`, Android phone), privacy nutrition labels / Play Data safety (email, display name, **voice recordings stored on the server**, practice history), age rating, review demo account in App Review notes, TestFlight + Play internal testing track, `eas submit`.
-Identifiers (confirm with the owner before first build): iOS `bundleIdentifier` / Android `package` = `com.yukicards.app`.
+**M10 — Font, tokens, toasts, levels** ✅ code done (2026-12-06): Plus Jakarta Sans (DM Sans removed), `successMid`, weights like the web's typography (headings 500, paragraphs 200), toasts, deck level/CEFR in deck settings and filters, `make sync-i18n` (24 web message files). A key-usage test (`src/i18n/__tests__/usedKeys.test.ts`) fails when the app uses a key the web renamed or removed. Needs a new dev build (fonts).
+
+**M11 — Practice** ✅ code done (2026-12-06): due mode, "I don't know", spoken alternatives, typing verdicts (accent / almost), next review, streak on the completion screen, answer lock (§5).
+
+**M12 — Learning languages** ✅ code done (2026-12-06): see §2 "learning features". The one-time question opens after sign-in when `onboardingNeeded` (not while impersonating).
+
+**M13 — Dashboard and deck page** ✅ code done (2026-12-06): Today, reminders and coverage panels on My decks; level, Beta and due badges on deck cards; deck page with siblings, card progress, the All / To review answer filter, ✓/✗ per typed and spoken answer, compact times ticking every second ("1m20 ago"), icon-only audio buttons and translated pagination (`recentAnswers*`).
+
+**M14 — Catalogue pages** ✅ code done (2026-12-06): the Decks tab loads 20 decks a page (infinite scroll), with the results count and a level filter; Home shows the first 6 popular decks of the active pair. The web's live search suggestions are not ported (it has none on the explore page either).
+
+**M15 — Deck management** ✅ code done (2026-12-06): Languages tab, Beta review bar with "Mark all reviewed", AI badge on cards, "Feature image for {deck}" library title, and every backoffice notice also as a toast (`postFlash`). The family errors (`familyPairTaken`, `deckAlreadyInFamily`, …) come translated from the web's messages.
+
+**M16 — Notifications and reminders** ✅ code done (2026-12-06), backend included (§4 "Mobile push"; PHPUnit and the full Cypress suite green). **Needs:** a new dev build (`make android-rebuild`: `expo-notifications`), `eas init`, FCM credentials (Android) and an APNs key (iOS) before a phone can get a token; then a real-device test of the permission dialog, a reminder, and its tap.
+
+Small items done with them: "Generate password" on sign-up (shown, with the save-it note), leaderboard visibility toasts and flags in its language select.
+
+**M9 — Store readiness** (in progress, 2026-12-07). Checklist and texts in `store/` (`README.md`, `listing.md` en + fr, `privacy-answers.md`).
+- ✅ **Production API:** EAS `preview` and `production` builds use `https://www.yukicards.net` (`eas.json` `env`); `app.config.ts` fails those builds if the URL is not https. Local builds keep `.env.local`; `make android-prod` installs a release build against production. Make targets: `build-preview` (APK), `build-android`, `build-ios`, `submit-android` (Play internal track, draft), `submit-ios`, `eas-env` (social IDs → EAS env).
+- ✅ **Icons** drawn by `make icons` (`scripts/make-icons.py`) from the web's brand mark (`brand.css`: primary tile, 10/10/10/3 corners, -3°, white italic ExtraBold Y), not from the orange Facebook icon: `icon.png` (1024, opaque, `canvas` background), adaptive icon (tile inside the 66 dp safe zone on `canvas`, monochrome cut-out), splash (120 pt on `canvas`), Android notification icon (white silhouette), `store/play-icon-512.png`.
+- Still open: `eas init`, store screenshots and the Play feature graphic, the web privacy policy for the app (operator, contact, retention, mobile data), a web delete-account page (Play's "Delete account URL"), a demo account on production, a report option for public decks (Apple 1.2), `MOBILE_ANDROID_CERT_FINGERPRINTS` / `MOBILE_IOS_APP_ID` on the server, TestFlight + Play internal testing.
+Identifiers: iOS `bundleIdentifier` / Android `package` = `com.yukicards.app`.
 
 ---
 

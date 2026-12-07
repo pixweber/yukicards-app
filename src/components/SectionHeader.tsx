@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronRightIcon } from 'react-native-heroicons/outline';
 
 import { AppText } from '@/components/AppText';
-import { colors, fonts } from '@/theme/tokens';
+import { colors, fonts, maxFontScale } from '@/theme/tokens';
 
 type Props = { title: string; action?: string; onAction?: () => void; actionTestID?: string };
 
@@ -14,8 +14,10 @@ export function SectionHeader({ title, action, onAction, actionTestID }: Props) 
                 {title}
             </AppText>
             {action && onAction ? (
-                <Pressable onPress={onAction} hitSlop={8} style={styles.action} accessibilityRole="link" testID={actionTestID}>
-                    <Text style={styles.actionText}>{action}</Text>
+                <Pressable onPress={onAction} hitSlop={actionHitSlop} style={styles.action} accessibilityRole="link" testID={actionTestID}>
+                    <Text maxFontSizeMultiplier={maxFontScale} style={styles.actionText}>
+                        {action}
+                    </Text>
                     <ChevronRightIcon color={colors.primaryDark} size={16} />
                 </Pressable>
             ) : null}
@@ -23,9 +25,12 @@ export function SectionHeader({ title, action, onAction, actionTestID }: Props) 
     );
 }
 
+// The link is only as tall as its text, so the section sits close to its carousel; hitSlop keeps the 44 pt target.
+const actionHitSlop = { top: 12, bottom: 12, left: 8, right: 8 };
+
 const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20 },
     title: { flexShrink: 1 },
-    action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 },
-    actionText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.primaryDark },
+    action: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+    actionText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.primaryDark },
 });

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { toast, toastError } from '@/features/feedback/toast';
+
 /**
  * The backoffice's notices ("Deck created.", "Card deleted.") survive navigation like the web's flash
  * messages: a screen posts one for itself or for the screen it goes to ('list', or a deck id), and only
@@ -27,4 +29,13 @@ function subscribe(listener: () => void) {
 export function useFlash(target: FlashTarget): Flash | null {
     const flash = useSyncExternalStore(subscribe, () => current);
     return flash && flash.target === target ? flash : null;
+}
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** A notice that also shows as a toast, as the inline one is often scrolled out of view (DeckEditor.vue run()). */
+export function postFlash(flash: Flash, t: Translate): void {
+    setFlash(flash);
+    if (flash.tone === 'success') toast(t(flash.key, flash.params));
+    else toastError(flash.key);
 }

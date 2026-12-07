@@ -1,22 +1,25 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ArrowPathIcon, CalendarDaysIcon, ClockIcon, RectangleStackIcon } from 'react-native-heroicons/outline';
 
 import type { DeckSummary, PracticeMode } from '@/api/types';
 import { AppText } from '@/components/AppText';
 import { useI18n } from '@/i18n/I18nProvider';
 import { colors, fonts, fontSize, minTouchTarget, radius } from '@/theme/tokens';
 
-const modes: { mode: PracticeMode; label: string }[] = [
-    { mode: 'all', label: 'practiceAllCards' },
-    { mode: 'review', label: 'practiceReviewCards' },
-    { mode: 'slow', label: 'practiceSlowCards' },
+const modes: { mode: PracticeMode; label: string; Icon: typeof ClockIcon }[] = [
+    { mode: 'due', label: 'practiceDueCards', Icon: CalendarDaysIcon },
+    { mode: 'all', label: 'practiceAllCards', Icon: RectangleStackIcon },
+    { mode: 'review', label: 'practiceReviewCards', Icon: ArrowPathIcon },
+    { mode: 'slow', label: 'practiceSlowCards', Icon: ClockIcon },
 ];
 
 type Props = { deck: DeckSummary | null; onClose: () => void; onChoose: (deck: DeckSummary, mode: PracticeMode) => void };
 
 /**
- * PracticeMenu.vue as a bottom sheet: all cards, cards to review, slow cards, each with its count.
- * Like the web, an empty mode can still be chosen; the practice screen then explains why it is empty.
+ * PracticeMenu.vue as a bottom sheet: cards due today (only when there are some), all cards, cards to review
+ * and slow cards, each with its icon and count. Like the web, an empty review or slow mode can still be chosen;
+ * the practice screen then explains why it is empty.
  */
 export function PracticeModeSheet({ deck, onClose, onChoose }: Props) {
     const { t } = useI18n();
@@ -29,7 +32,8 @@ export function PracticeModeSheet({ deck, onClose, onChoose }: Props) {
                         <AppText variant="heading" numberOfLines={2} style={styles.title}>
                             {deck.title}
                         </AppText>
-                        {modes.map(({ mode, label }) => {
+                        {modes.map(({ mode, label, Icon }) => {
+                            if (mode === 'due' && !deck.practiceModeCounts?.due) return null;
                             const count =
                                 mode === 'all' ? (deck.practiceModeCounts?.all ?? deck.cardCount) : (deck.practiceModeCounts?.[mode] ?? 0);
                             return (
@@ -39,7 +43,10 @@ export function PracticeModeSheet({ deck, onClose, onChoose }: Props) {
                                     accessibilityRole="menuitem"
                                     onPress={() => onChoose(deck, mode)}
                                     testID={`practice-mode-${mode}`}>
-                                    <AppText style={styles.optionText}>{t(label)}</AppText>
+                                    <View style={styles.optionLabel}>
+                                        <Icon color={colors.muted} size={20} />
+                                        <AppText style={styles.optionText}>{t(label)}</AppText>
+                                    </View>
                                     <View style={styles.count}>
                                         <AppText style={styles.countText}>{count}</AppText>
                                     </View>
@@ -58,6 +65,7 @@ const styles = StyleSheet.create({
     sheet: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, backgroundColor: colors.surface },
     content: { padding: 16, paddingTop: 20, gap: 4 },
     title: { marginBottom: 8, paddingHorizontal: 4 },
+    optionLabel: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
     // .deck-practice-menu button + small.practice-card-count.
     option: {
         minHeight: minTouchTarget + 4,
@@ -79,5 +87,5 @@ const styles = StyleSheet.create({
         borderRadius: 999,
         backgroundColor: colors.primarySoft,
     },
-    countText: { fontFamily: fonts.extrabold, fontSize: fontSize.xs, lineHeight: 16, color: colors.primaryDark },
+    countText: { fontFamily: fonts.extrabold, fontSize: fontSize.xs, lineHeight: 15, color: colors.primaryDark },
 });

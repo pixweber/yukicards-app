@@ -1,13 +1,14 @@
 import {
-    DMSans_400Regular,
-    DMSans_400Regular_Italic,
-    DMSans_500Medium,
-    DMSans_600SemiBold,
-    DMSans_700Bold,
-    DMSans_800ExtraBold,
-    DMSans_800ExtraBold_Italic,
+    PlusJakartaSans_200ExtraLight,
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_400Regular_Italic,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+    PlusJakartaSans_800ExtraBold_Italic,
     useFonts,
-} from '@expo-google-fonts/dm-sans';
+} from '@expo-google-fonts/plus-jakarta-sans';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -18,6 +19,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '@/api/client';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { restoreSession } from '@/auth/session';
+import { ToastHost } from '@/features/feedback/ToastHost';
+import { useNotificationTaps } from '@/features/notifications/useNotificationTaps';
 import { loadOnboardingSeen } from '@/features/onboarding/onboarding';
 import { I18nProvider, useI18n } from '@/i18n/I18nProvider';
 import { colors, fonts } from '@/theme/tokens';
@@ -36,13 +39,14 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
     const [fontsLoaded, fontError] = useFonts({
-        DMSans_400Regular,
-        DMSans_400Regular_Italic,
-        DMSans_500Medium,
-        DMSans_600SemiBold,
-        DMSans_700Bold,
-        DMSans_800ExtraBold,
-        DMSans_800ExtraBold_Italic,
+        PlusJakartaSans_200ExtraLight,
+        PlusJakartaSans_400Regular,
+        PlusJakartaSans_400Regular_Italic,
+        PlusJakartaSans_500Medium,
+        PlusJakartaSans_600SemiBold,
+        PlusJakartaSans_700Bold,
+        PlusJakartaSans_800ExtraBold,
+        PlusJakartaSans_800ExtraBold_Italic,
     });
     const [sessionReady, setSessionReady] = useState(false);
 
@@ -65,6 +69,7 @@ export default function RootLayout() {
                     <AuthProvider>
                         <StatusBar style="dark" />
                         <RootStack />
+                        <ToastHost />
                     </AuthProvider>
                 </I18nProvider>
             </QueryClientProvider>
@@ -74,13 +79,15 @@ export default function RootLayout() {
 
 function RootStack() {
     const { t } = useI18n();
+    // Inside the QueryClientProvider, after the session is restored.
+    useNotificationTaps();
     return (
         <Stack
             screenOptions={{
                 contentStyle: { backgroundColor: colors.canvas },
                 headerStyle: { backgroundColor: colors.surface },
                 headerTintColor: colors.ink,
-                headerTitleStyle: { fontFamily: fonts.bold },
+                headerTitleStyle: { fontFamily: fonts.heading },
                 headerShadowVisible: false,
                 headerBackButtonDisplayMode: 'minimal',
             }}>
@@ -90,6 +97,8 @@ function RootStack() {
                 options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
             />
             <Stack.Screen name="auth" options={{ presentation: 'modal', title: t('account') }} />
+            <Stack.Screen name="languages" options={{ presentation: 'modal', title: '' }} />
+            <Stack.Screen name="notifications" options={{ title: t('notifications') }} />
             <Stack.Screen name="delete-account" options={{ presentation: 'modal', title: t('deleteAccount') }} />
             <Stack.Screen name="privacy" options={{ title: t('privacyPolicy') }} />
             <Stack.Screen name="decks/[id]/practice" options={{ title: t('practice') }} />

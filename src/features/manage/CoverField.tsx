@@ -117,8 +117,8 @@ export function CoverField({ deck, busy, onUpload, onPickCard, onUseDraft, onRem
             <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
                 <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
                     <View style={styles.sheetHeader}>
-                        <AppText variant="heading" style={styles.sheetTitle}>
-                            {t('featureImageLibrary')}
+                        <AppText variant="heading" style={styles.sheetTitle} numberOfLines={2} testID="cover-library-title">
+                            {deck.title ? t('featureImageLibraryFor', { subject: deck.title }) : t('featureImageLibrary')}
                         </AppText>
                         <Pressable
                             style={styles.close}
@@ -256,7 +256,7 @@ export function CoverField({ deck, busy, onUpload, onPickCard, onUseDraft, onRem
 const styles = StyleSheet.create({
     field: { gap: 10 },
     heading: { gap: 2 },
-    headingTitle: { fontFamily: fonts.bold },
+    headingTitle: { fontFamily: fonts.heading },
     box: { width: '100%', aspectRatio: 2, borderRadius: 9, overflow: 'hidden' },
     preview: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.canvas },
     empty: {

@@ -150,6 +150,7 @@ describe('Leaderboard tab', () => {
         const [, init] = fetchMock.mock.calls.find(([url]) => String(url).includes('/visibility'))!;
         expect(init.method).toBe('PUT');
         expect(JSON.parse(init.body)).toEqual({ visible: false });
+        expect(await screen.findByText('You are now hidden from the leaderboard.')).toBeTruthy();
         // The board reloads and shows the opt-out.
         expect(await screen.findByTestId('leaderboard-hidden')).toBeTruthy();
         expect(screen.queryByTestId('leaderboard-mobile-bar')).toBeNull();

@@ -74,9 +74,10 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-    page: { gap: 28, paddingTop: 16, paddingBottom: 32 },
-    greeting: { paddingHorizontal: 20 },
-    greetingText: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 34, letterSpacing: -1, color: colors.ink },
+    // 20 pt between Home blocks; the greeting sits closer (10 pt) to the Continue card it introduces.
+    page: { gap: 20, paddingTop: 12, paddingBottom: 32 },
+    greeting: { paddingHorizontal: 20, marginBottom: -10 },
+    greetingText: { fontFamily: fonts.heading, fontSize: 23, lineHeight: 28, letterSpacing: -1, color: colors.ink },
     hero: {
         marginHorizontal: 20,
         overflow: 'hidden',
@@ -90,6 +91,6 @@ const styles = StyleSheet.create({
     heroBody: { padding: 16, gap: 14 },
     heroText: { gap: 4 },
     // landingTitle ("Learn it. Say it. Own it."), at a card's size instead of the web's 46px hero.
-    heroTitle: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 30, letterSpacing: -1, color: colors.ink },
-    heroLead: { fontSize: 16, lineHeight: 23 },
+    heroTitle: { fontFamily: fonts.heading, fontSize: 22, lineHeight: 25, letterSpacing: -1, color: colors.ink },
+    heroLead: { fontSize: 15, lineHeight: 22 },
 });
